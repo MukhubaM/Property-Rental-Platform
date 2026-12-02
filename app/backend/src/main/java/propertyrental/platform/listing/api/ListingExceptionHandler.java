@@ -25,7 +25,8 @@ import propertyrental.platform.listing.domain.UnitTypeInUseException;
 import propertyrental.platform.listing.domain.UnitTypeNotFoundException;
 import propertyrental.platform.listing.domain.AvailabilityStatusAlreadyExistsException;
 import propertyrental.platform.listing.domain.AvailabilityStatusInUseException;
-
+import propertyrental.platform.listing.domain.PropertyLocationMismatchException;
+import propertyrental.platform.listing.domain.PropertyReferenceNotFoundException;
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
 
@@ -187,6 +188,24 @@ public class ListingExceptionHandler {
     public ProblemDetail handleAvailabilityStatusInUse(AvailabilityStatusInUseException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Availability status in use");
+
+        return problem;
+    }
+
+    // 400 (the request names an owner, type, province, city or suburb that does not exist)
+    @ExceptionHandler(PropertyReferenceNotFoundException.class)
+    public ProblemDetail handlePropertyReferenceNotFound(PropertyReferenceNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Referenced record does not exist");
+
+        return problem;
+    }
+
+    // 400 (the city is not in the province, or the suburb is not in the city)
+    @ExceptionHandler(PropertyLocationMismatchException.class)
+    public ProblemDetail handlePropertyLocationMismatch(PropertyLocationMismatchException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Inconsistent location");
 
         return problem;
     }
