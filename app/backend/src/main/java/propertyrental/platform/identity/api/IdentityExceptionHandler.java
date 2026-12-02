@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import propertyrental.platform.identity.domain.RoleAlreadyExistsException;
 import propertyrental.platform.identity.domain.RoleNotFoundException;
 import propertyrental.platform.identity.domain.RoleInUseException;
+import propertyrental.platform.identity.domain.InvalidPageRequestException;
+import propertyrental.platform.identity.domain.UserAlreadyExistsException;
+import propertyrental.platform.identity.domain.UserNotFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -65,6 +68,33 @@ public class IdentityExceptionHandler {
     public ProblemDetail handleRoleInUse(RoleInUseException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Role in use");
+
+        return problem;
+    }
+
+    // 404 (the requested user id doesn't exist)
+    @ExceptionHandler(UserNotFoundException.class)
+    public ProblemDetail handleUserNotFound(UserNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("User not found");
+
+        return problem;
+    }
+
+    // 409 (another user already uses this email)
+    @ExceptionHandler(UserAlreadyExistsException.class)
+    public ProblemDetail handleUserAlreadyExists(UserAlreadyExistsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("User already exists");
+
+        return problem;
+    }
+
+    // 400 (the page or size parameter is out of range)
+    @ExceptionHandler(InvalidPageRequestException.class)
+    public ProblemDetail handleInvalidPageRequest(InvalidPageRequestException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Invalid paging parameters");
 
         return problem;
     }
