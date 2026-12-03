@@ -21,6 +21,7 @@ import propertyrental.platform.identity.infrastructure.persistence.entity.UserRo
 import propertyrental.platform.identity.infrastructure.persistence.repository.RoleRepository;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRoleRepository;
+import propertyrental.platform.identity.domain.UserRoleNotAssignedException;
 
 @Service
 @RequiredArgsConstructor
@@ -75,5 +76,26 @@ public class UserRoleService {
                 .sorted(Comparator.comparing(RoleEntity::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(roleMapper::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public void removeRole(UUID userId, Long roleId) {
+
+        // 404 if the user doesn't exist
+        if (!userRepository.existsById(userId)) {
+            throw new UserNotFoundException(userId);
+        }
+        // 404 if the role doesn't exist
+        if (!roleRepository.existsById(roleId)) {
+            throw new RoleNotFoundException(roleId);
+        }
+
+        // 404 if the user does not have this role
+        UserRoleId id = new UserRoleId(userId, roleId);
+        if (!userRoleRepository.existsById(id)) {
+            throw new UserRoleNotAssignedException(userId, roleId);
+        }
+
+        userRoleRepository.deleteById(id);
     }
 }

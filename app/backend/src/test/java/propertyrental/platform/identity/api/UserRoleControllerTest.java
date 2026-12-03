@@ -4,10 +4,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 import java.util.UUID;
 import java.util.List;
@@ -26,6 +30,7 @@ import propertyrental.platform.identity.application.service.UserRoleService;
 import propertyrental.platform.identity.domain.RoleNotFoundException;
 import propertyrental.platform.identity.domain.UserNotFoundException;
 import propertyrental.platform.identity.domain.UserRoleAlreadyAssignedException;
+import propertyrental.platform.identity.domain.UserRoleNotAssignedException;
 
 @WebMvcTest(UserRoleController.class)
 class UserRoleControllerTest {
@@ -146,6 +151,57 @@ class UserRoleControllerTest {
     @Test
     void listReturns400WhenTheUserIdIsNotAUuid() throws Exception {
         mockMvc.perform(get("/api/v1/users/abc/roles"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    // ---- remove ----
+    @Test
+    void removeReturns204WithNoBody() throws Exception {
+        mockMvc.perform(delete(URL + "/2"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+    }
+
+    @Test
+    void removeReturns404WhenTheUserDoesNotExist() throws Exception {
+        doThrow(new UserNotFoundException(USER_ID)).when(userRoleService).removeRole(USER_ID, 2L);
+
+        mockMvc.perform(delete(URL + "/2"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("User not found"));
+    }
+
+    @Test
+    void removeReturns404WhenTheRoleDoesNotExist() throws Exception {
+        doThrow(new RoleNotFoundException(99999L)).when(userRoleService).removeRole(USER_ID, 99999L);
+
+        mockMvc.perform(delete(URL + "/99999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Role not found"));
+    }
+
+    @Test
+    void removeReturns404WhenTheUserDoesNotHaveTheRole() throws Exception {
+        doThrow(new UserRoleNotAssignedException(USER_ID, 2L)).when(userRoleService).removeRole(USER_ID, 2L);
+
+        mockMvc.perform(delete(URL + "/2"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Role not assigned"));
+    }
+
+    @Test
+    void removeReturns400WhenTheUserIdIsNotAUuid() throws Exception {
+        mockMvc.perform(delete("/api/v1/users/abc/roles/2"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @Test
+    void removeReturns400WhenTheRoleIdIsNotANumber() throws Exception {
+        mockMvc.perform(delete(URL + "/abc"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(userRoleService);

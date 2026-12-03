@@ -28,6 +28,7 @@ import propertyrental.platform.identity.infrastructure.persistence.entity.UserRo
 import propertyrental.platform.identity.infrastructure.persistence.repository.RoleRepository;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRoleRepository;
+import propertyrental.platform.identity.domain.UserRoleNotAssignedException;
 
 class UserRoleServiceTest {
 
@@ -128,5 +129,47 @@ class UserRoleServiceTest {
         assertThatThrownBy(() -> service.getRoles(USER_ID))
                 .isInstanceOf(UserNotFoundException.class);
         verify(userRoleRepository, never()).findByIdUserId(any());
+    }
+
+    // ---- remove ----
+    @Test
+    void removeDeletesTheLink() {
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(roleRepository.existsById(ROLE_ID)).thenReturn(true);
+        when(userRoleRepository.existsById(new UserRoleId(USER_ID, ROLE_ID))).thenReturn(true);
+
+        service.removeRole(USER_ID, ROLE_ID);
+
+        verify(userRoleRepository).deleteById(new UserRoleId(USER_ID, ROLE_ID));
+    }
+
+    @Test
+    void removeThrowsWhenTheUserDoesNotExist() {
+        when(userRepository.existsById(USER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.removeRole(USER_ID, ROLE_ID))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(userRoleRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void removeThrowsWhenTheRoleDoesNotExist() {
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(roleRepository.existsById(ROLE_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.removeRole(USER_ID, ROLE_ID))
+                .isInstanceOf(RoleNotFoundException.class);
+        verify(userRoleRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void removeThrowsWhenTheUserDoesNotHaveTheRole() {
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(roleRepository.existsById(ROLE_ID)).thenReturn(true);
+        when(userRoleRepository.existsById(new UserRoleId(USER_ID, ROLE_ID))).thenReturn(false);
+
+        assertThatThrownBy(() -> service.removeRole(USER_ID, ROLE_ID))
+                .isInstanceOf(UserRoleNotAssignedException.class);
+        verify(userRoleRepository, never()).deleteById(any());
     }
 }
