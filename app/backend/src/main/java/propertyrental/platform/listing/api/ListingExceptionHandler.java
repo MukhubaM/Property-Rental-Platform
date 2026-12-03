@@ -27,6 +27,11 @@ import propertyrental.platform.listing.domain.AvailabilityStatusAlreadyExistsExc
 import propertyrental.platform.listing.domain.AvailabilityStatusInUseException;
 import propertyrental.platform.listing.domain.PropertyLocationMismatchException;
 import propertyrental.platform.listing.domain.PropertyReferenceNotFoundException;
+import propertyrental.platform.listing.domain.RentalUnitInUseException;
+import propertyrental.platform.listing.domain.RentalUnitNotFoundException;
+import propertyrental.platform.listing.domain.RentalUnitPropertyNotFoundException;
+import propertyrental.platform.listing.domain.RentalUnitReferenceNotFoundException;
+
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
 
@@ -206,6 +211,42 @@ public class ListingExceptionHandler {
     public ProblemDetail handlePropertyLocationMismatch(PropertyLocationMismatchException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Inconsistent location");
+
+        return problem;
+    }
+
+    // 404 (the requested rental unit id doesn't exist)
+    @ExceptionHandler(RentalUnitNotFoundException.class)
+    public ProblemDetail handleRentalUnitNotFound(RentalUnitNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Rental unit not found");
+
+        return problem;
+    }
+
+    // 404 (the property in the URL doesn't exist)
+    @ExceptionHandler(RentalUnitPropertyNotFoundException.class)
+    public ProblemDetail handleRentalUnitPropertyNotFound(RentalUnitPropertyNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Property not found");
+
+        return problem;
+    }
+
+    // 400 (the body names a unit type or availability status that does not exist)
+    @ExceptionHandler(RentalUnitReferenceNotFoundException.class)
+    public ProblemDetail handleRentalUnitReferenceNotFound(RentalUnitReferenceNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Referenced record does not exist");
+
+        return problem;
+    }
+
+    // 409 (the rental unit is still referenced by other records, so it can't be deleted)
+    @ExceptionHandler(RentalUnitInUseException.class)
+    public ProblemDetail handleRentalUnitInUse(RentalUnitInUseException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Rental unit in use");
 
         return problem;
     }

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +55,7 @@ class PropertyImageControllerTest {
     private PropertyImageService propertyImageService;
 
     private PropertyImageResponse response() {
+
         return new PropertyImageResponse(IMAGE_ID, PROPERTY_ID, "https://example.com/a.jpg", "Front", 1);
     }
 
