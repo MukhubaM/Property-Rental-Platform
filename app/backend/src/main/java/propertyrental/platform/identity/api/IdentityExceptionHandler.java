@@ -13,6 +13,7 @@ import propertyrental.platform.identity.domain.RoleInUseException;
 import propertyrental.platform.identity.domain.InvalidPageRequestException;
 import propertyrental.platform.identity.domain.UserAlreadyExistsException;
 import propertyrental.platform.identity.domain.UserNotFoundException;
+import propertyrental.platform.identity.domain.UserRoleAlreadyAssignedException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -95,6 +96,15 @@ public class IdentityExceptionHandler {
     public ProblemDetail handleInvalidPageRequest(InvalidPageRequestException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Invalid paging parameters");
+
+        return problem;
+    }
+
+    // 409 (the user already has this role)
+    @ExceptionHandler(UserRoleAlreadyAssignedException.class)
+    public ProblemDetail handleUserRoleAlreadyAssigned(UserRoleAlreadyAssignedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Role already assigned");
 
         return problem;
     }
