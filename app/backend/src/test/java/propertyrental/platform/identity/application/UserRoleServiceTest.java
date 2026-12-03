@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -90,5 +91,42 @@ class UserRoleServiceTest {
         assertThatThrownBy(() -> service.assignRole(USER_ID, new AssignRoleRequest(ROLE_ID)))
                 .isInstanceOf(UserRoleAlreadyAssignedException.class);
         verify(userRoleRepository, never()).save(any());
+    }
+
+    // ---- list ----
+    @Test
+    void getRolesReturnsTheRolesSortedByName() {
+        RoleEntity tenant = new RoleEntity();
+        tenant.setId(1L);
+        tenant.setCode("TENANT");
+        tenant.setName("Tenant");
+
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(userRoleRepository.findByIdUserId(USER_ID)).thenReturn(List.of(
+                new UserRoleEntity(new UserRoleId(USER_ID, 1L)),
+                new UserRoleEntity(new UserRoleId(USER_ID, ROLE_ID))));
+        when(roleRepository.findAllById(any())).thenReturn(List.of(tenant, role()));
+
+        assertThat(service.getRoles(USER_ID)).containsExactly(
+                new RoleResponse(ROLE_ID, "PROPERTY_OWNER", "Property Owner"),
+                new RoleResponse(1L, "TENANT", "Tenant"));
+    }
+
+    @Test
+    void getRolesReturnsAnEmptyListWhenTheUserHasNoRoles() {
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(userRoleRepository.findByIdUserId(USER_ID)).thenReturn(List.of());
+
+        assertThat(service.getRoles(USER_ID)).isEmpty();
+        verify(roleRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void getRolesThrowsWhenTheUserDoesNotExist() {
+        when(userRepository.existsById(USER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getRoles(USER_ID))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(userRoleRepository, never()).findByIdUserId(any());
     }
 }
