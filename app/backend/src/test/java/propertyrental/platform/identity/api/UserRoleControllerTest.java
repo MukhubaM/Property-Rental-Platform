@@ -7,8 +7,10 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -107,5 +109,45 @@ class UserRoleControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Role already assigned"));
+    }
+
+    // ---- list ----
+    @Test
+    void listReturns200WithTheRoles() throws Exception {
+        when(userRoleService.getRoles(USER_ID)).thenReturn(List.of(
+                new RoleResponse(2L, "PROPERTY_OWNER", "Property Owner"),
+                new RoleResponse(1L, "TENANT", "Tenant")));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].code").value("PROPERTY_OWNER"))
+                .andExpect(jsonPath("$[1].code").value("TENANT"));
+    }
+
+    @Test
+    void listReturns200WithAnEmptyListWhenTheUserHasNoRoles() throws Exception {
+        when(userRoleService.getRoles(USER_ID)).thenReturn(List.of());
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void listReturns404WhenTheUserDoesNotExist() throws Exception {
+        when(userRoleService.getRoles(USER_ID)).thenThrow(new UserNotFoundException(USER_ID));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("User not found"));
+    }
+
+    @Test
+    void listReturns400WhenTheUserIdIsNotAUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/users/abc/roles"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userRoleService);
     }
 }

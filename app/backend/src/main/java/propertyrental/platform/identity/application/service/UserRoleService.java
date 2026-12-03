@@ -1,6 +1,8 @@
 package propertyrental.platform.identity.application.service;
 
 import java.util.UUID;
+import java.util.Comparator;
+import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 
@@ -50,5 +52,28 @@ public class UserRoleService {
         userRoleRepository.save(new UserRoleEntity(id));
 
         return roleMapper.toResponse(role);
+    }
+
+    // The roles of a user is sorted by name (an empty list if the user has none)
+    @Transactional
+    public List<RoleResponse> getRoles(UUID userId) {
+
+        // 404 if the user doesn't exist
+        if (!userRepository.existsById(userId)) {
+            throw new UserNotFoundException(userId);
+        }
+
+        List<Long> roleIds = userRoleRepository.findByIdUserId(userId).stream()
+                .map(link -> link.getId().getRoleId())
+                .toList();
+        if (roleIds.isEmpty()) {
+
+            return List.of();
+        }
+
+        return roleRepository.findAllById(roleIds).stream()
+                .sorted(Comparator.comparing(RoleEntity::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(roleMapper::toResponse)
+                .toList();
     }
 }
