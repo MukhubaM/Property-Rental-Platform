@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 
 import propertyrental.platform.identity.api.dto.request.AssignRoleRequest;
 import propertyrental.platform.identity.api.dto.response.RoleResponse;
@@ -41,5 +42,15 @@ public class UserRoleController {
     public List<RoleResponse> getRoles(@PathVariable("userId") UUID userId) {
 
         return userRoleService.getRoles(userId);
+    }
+
+    @DeleteMapping("/{roleId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeRole(@PathVariable("userId")
+                           UUID userId,
+                           @PathVariable("roleId")
+                           Long roleId) {
+
+        userRoleService.removeRole(userId, roleId);
     }
 }

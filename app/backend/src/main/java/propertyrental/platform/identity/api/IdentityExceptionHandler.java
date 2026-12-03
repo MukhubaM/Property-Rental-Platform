@@ -14,6 +14,7 @@ import propertyrental.platform.identity.domain.InvalidPageRequestException;
 import propertyrental.platform.identity.domain.UserAlreadyExistsException;
 import propertyrental.platform.identity.domain.UserNotFoundException;
 import propertyrental.platform.identity.domain.UserRoleAlreadyAssignedException;
+import propertyrental.platform.identity.domain.UserRoleNotAssignedException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -105,6 +106,15 @@ public class IdentityExceptionHandler {
     public ProblemDetail handleUserRoleAlreadyAssigned(UserRoleAlreadyAssignedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Role already assigned");
+
+        return problem;
+    }
+
+    // 404 (the user does not have this role)
+    @ExceptionHandler(UserRoleNotAssignedException.class)
+    public ProblemDetail handleUserRoleNotAssigned(UserRoleNotAssignedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Role not assigned");
 
         return problem;
     }
