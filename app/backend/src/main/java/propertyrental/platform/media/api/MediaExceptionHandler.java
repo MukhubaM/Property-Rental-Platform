@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import propertyrental.platform.media.domain.PropertyImageNotFoundException;
 import propertyrental.platform.media.domain.PropertyImageOrderTakenException;
 import propertyrental.platform.media.domain.PropertyImagePropertyNotFoundException;
+import propertyrental.platform.media.domain.UnitImageNotFoundException;
+import propertyrental.platform.media.domain.UnitImageOrderTakenException;
+import propertyrental.platform.media.domain.UnitImageRentalUnitNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = MediaExceptionHandler.class)
 public class MediaExceptionHandler {
@@ -65,6 +68,33 @@ public class MediaExceptionHandler {
                 HttpStatus.BAD_REQUEST, "Request validation failed");
         problem.setTitle("Invalid request");
         problem.setProperty("errors", errors);
+
+        return problem;
+    }
+
+    // 404 (the rental unit in the URL doesn't exist)
+    @ExceptionHandler(UnitImageRentalUnitNotFoundException.class)
+    public ProblemDetail handleRentalUnitNotFound(UnitImageRentalUnitNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Rental unit not found");
+
+        return problem;
+    }
+
+    // 404 (the image doesn't exist, or belongs to another rental unit)
+    @ExceptionHandler(UnitImageNotFoundException.class)
+    public ProblemDetail handleUnitImageNotFound(UnitImageNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Unit image not found");
+
+        return problem;
+    }
+
+    // 409 (another image of the rental unit already uses this display order)
+    @ExceptionHandler(UnitImageOrderTakenException.class)
+    public ProblemDetail handleUnitImageOrderTaken(UnitImageOrderTakenException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Display order already used");
 
         return problem;
     }
