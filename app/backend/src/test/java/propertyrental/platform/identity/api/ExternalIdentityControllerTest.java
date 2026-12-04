@@ -8,9 +8,11 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -137,5 +139,48 @@ class ExternalIdentityControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("External identity already linked"));
+    }
+
+    // ---- list ----
+
+    @Test
+    void listReturns200WithTheIdentities() throws Exception {
+        when(externalIdentityService.getIdentities(USER_ID)).thenReturn(List.of(
+                new ExternalIdentityResponse(IDENTITY_ID, USER_ID, "GOOGLE", "1234567890",
+                        Instant.parse("2026-11-27T08:00:00Z"))));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(IDENTITY_ID.toString()))
+                .andExpect(jsonPath("$[0].provider").value("GOOGLE"))
+                .andExpect(jsonPath("$[0].providerSubject").value("1234567890"))
+                .andExpect(jsonPath("$[0].createdAt").exists());
+    }
+
+    @Test
+    void listReturns200WithAnEmptyListWhenNoneAreLinked() throws Exception {
+        when(externalIdentityService.getIdentities(USER_ID)).thenReturn(List.of());
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void listReturns404WhenTheUserDoesNotExist() throws Exception {
+        when(externalIdentityService.getIdentities(USER_ID)).thenThrow(new UserNotFoundException(USER_ID));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("User not found"));
+    }
+
+    @Test
+    void listReturns400WhenTheUserIdIsNotAUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/users/abc/external-identities"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(externalIdentityService);
     }
 }

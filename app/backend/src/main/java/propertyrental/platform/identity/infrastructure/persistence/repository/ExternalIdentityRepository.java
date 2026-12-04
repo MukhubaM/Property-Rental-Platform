@@ -1,6 +1,7 @@
 package propertyrental.platform.identity.infrastructure.persistence.repository;
 
 import java.util.UUID;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -12,4 +13,7 @@ public interface ExternalIdentityRepository extends JpaRepository<ExternalIdenti
 
     // This is used by link to check if the provider account already linked to any user
     boolean existsByProviderAndProviderSubject(String provider, String providerSubject);
+
+    // A user's identities, oldest link first
+    List<ExternalIdentityEntity> findByUserIdOrderByCreatedAtAsc(UUID userId);
 }

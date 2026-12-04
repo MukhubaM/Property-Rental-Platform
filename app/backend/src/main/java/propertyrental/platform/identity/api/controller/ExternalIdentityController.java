@@ -3,6 +3,7 @@ package propertyrental.platform.identity.api.controller;
 import jakarta.validation.Valid;
 
 import java.util.UUID;
+import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import propertyrental.platform.identity.api.dto.request.LinkExternalIdentityRequest;
 import propertyrental.platform.identity.api.dto.response.ExternalIdentityResponse;
@@ -33,5 +35,11 @@ public class ExternalIdentityController {
                                                  LinkExternalIdentityRequest request) {
 
         return externalIdentityService.linkIdentity(userId, request);
+    }
+
+    @GetMapping
+    public List<ExternalIdentityResponse> getIdentities(@PathVariable("userId") UUID userId) {
+
+        return externalIdentityService.getIdentities(userId);
     }
 }
