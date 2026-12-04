@@ -2,6 +2,7 @@ package propertyrental.platform.identity.infrastructure.persistence.repository;
 
 import java.util.UUID;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -16,4 +17,7 @@ public interface ExternalIdentityRepository extends JpaRepository<ExternalIdenti
 
     // A user's identities, oldest link first
     List<ExternalIdentityEntity> findByUserIdOrderByCreatedAtAsc(UUID userId);
+
+    // The identity only counts if it belongs to this user
+    Optional<ExternalIdentityEntity> findByIdAndUserId(UUID id, UUID userId);
 }

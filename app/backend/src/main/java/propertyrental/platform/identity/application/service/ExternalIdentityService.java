@@ -17,6 +17,7 @@ import propertyrental.platform.identity.domain.UserNotFoundException;
 import propertyrental.platform.identity.infrastructure.persistence.entity.ExternalIdentityEntity;
 import propertyrental.platform.identity.infrastructure.persistence.repository.ExternalIdentityRepository;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
+import propertyrental.platform.identity.domain.ExternalIdentityNotFoundException;
 
 @Service
 @RequiredArgsConstructor
@@ -62,5 +63,20 @@ public class ExternalIdentityService {
         return externalIdentityRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
                 .map(externalIdentityMapper::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public void removeIdentity(UUID userId, UUID identityId) {
+
+        // 404 if the user doesn't exist
+        if (!userRepository.existsById(userId)) {
+            throw new UserNotFoundException(userId);
+        }
+
+        // Results in 404 if the identity doesn't exist or belongs to another user
+        ExternalIdentityEntity identity = externalIdentityRepository.findByIdAndUserId(identityId, userId)
+                .orElseThrow(() -> new ExternalIdentityNotFoundException(identityId));
+
+        externalIdentityRepository.delete(identity);
     }
 }
