@@ -2,6 +2,7 @@ package propertyrental.platform.identity.application.service;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 
@@ -47,5 +48,19 @@ public class ExternalIdentityService {
                 externalIdentityMapper.toEntity(userId, provider, providerSubject));
 
         return externalIdentityMapper.toResponse(saved);
+    }
+
+    // The identities linked to a user, oldest first (an empty list if there are none)
+    @Transactional
+    public List<ExternalIdentityResponse> getIdentities(UUID userId) {
+
+        // 404 if the user doesn't exist
+        if (!userRepository.existsById(userId)) {
+            throw new UserNotFoundException(userId);
+        }
+
+        return externalIdentityRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
+                .map(externalIdentityMapper::toResponse)
+                .toList();
     }
 }

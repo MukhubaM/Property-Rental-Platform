@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -87,5 +88,49 @@ class ExternalIdentityServiceTest {
                 .isInstanceOf(ExternalIdentityAlreadyLinkedException.class)
                 .hasMessageContaining("GOOGLE");
         verify(identityRepository, never()).save(any());
+    }
+
+    // ---- list ----
+    @Test
+    void getIdentitiesReturnsTheUsersIdentitiesInTheRepositoryOrder() {
+        ExternalIdentityEntity google = new ExternalIdentityEntity();
+        google.setId(IDENTITY_ID);
+        google.setUserId(USER_ID);
+        google.setProvider("GOOGLE");
+        google.setProviderSubject("1234567890");
+        google.setCreatedAt(NOW);
+
+        ExternalIdentityEntity github = new ExternalIdentityEntity();
+        github.setId(UUID.fromString("33333333-3333-3333-3333-333333333333"));
+        github.setUserId(USER_ID);
+        github.setProvider("GITHUB");
+        github.setProviderSubject("octocat");
+        github.setCreatedAt(NOW.plusSeconds(60));
+
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(identityRepository.findByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(List.of(google, github));
+
+        assertThat(service.getIdentities(USER_ID))
+                .extracting(ExternalIdentityResponse::provider)
+                .containsExactly("GOOGLE", "GITHUB");
+        assertThat(service.getIdentities(USER_ID).get(0)).isEqualTo(
+                new ExternalIdentityResponse(IDENTITY_ID, USER_ID, "GOOGLE", "1234567890", NOW));
+    }
+
+    @Test
+    void getIdentitiesReturnsAnEmptyListWhenNoneAreLinked() {
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(identityRepository.findByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(List.of());
+
+        assertThat(service.getIdentities(USER_ID)).isEmpty();
+    }
+
+    @Test
+    void getIdentitiesThrowsWhenTheUserDoesNotExist() {
+        when(userRepository.existsById(USER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getIdentities(USER_ID))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(identityRepository, never()).findByUserIdOrderByCreatedAtAsc(any());
     }
 }
