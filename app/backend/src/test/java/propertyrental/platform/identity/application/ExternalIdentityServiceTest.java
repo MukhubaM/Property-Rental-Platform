@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +26,7 @@ import propertyrental.platform.identity.domain.UserNotFoundException;
 import propertyrental.platform.identity.infrastructure.persistence.entity.ExternalIdentityEntity;
 import propertyrental.platform.identity.infrastructure.persistence.repository.ExternalIdentityRepository;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
+import propertyrental.platform.identity.domain.ExternalIdentityNotFoundException;
 
 class ExternalIdentityServiceTest {
 
@@ -132,5 +134,42 @@ class ExternalIdentityServiceTest {
         assertThatThrownBy(() -> service.getIdentities(USER_ID))
                 .isInstanceOf(UserNotFoundException.class);
         verify(identityRepository, never()).findByUserIdOrderByCreatedAtAsc(any());
+    }
+
+    // ---- remove ----
+    @Test
+    void removeDeletesTheIdentityOfTheUser() {
+        ExternalIdentityEntity identity = new ExternalIdentityEntity();
+        identity.setId(IDENTITY_ID);
+        identity.setUserId(USER_ID);
+        identity.setProvider("GOOGLE");
+        identity.setProviderSubject("1234567890");
+
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(identityRepository.findByIdAndUserId(IDENTITY_ID, USER_ID)).thenReturn(Optional.of(identity));
+
+        service.removeIdentity(USER_ID, IDENTITY_ID);
+
+        verify(identityRepository).delete(identity);
+    }
+
+    @Test
+    void removeThrowsWhenTheUserDoesNotExist() {
+        when(userRepository.existsById(USER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.removeIdentity(USER_ID, IDENTITY_ID))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(identityRepository, never()).delete(any());
+    }
+
+    @Test
+    void removeThrowsWhenTheIdentityDoesNotExistOrBelongsToAnotherUser() {
+        when(userRepository.existsById(USER_ID)).thenReturn(true);
+        when(identityRepository.findByIdAndUserId(IDENTITY_ID, USER_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.removeIdentity(USER_ID, IDENTITY_ID))
+                .isInstanceOf(ExternalIdentityNotFoundException.class)
+                .hasMessageContaining(IDENTITY_ID.toString());
+        verify(identityRepository, never()).delete(any());
     }
 }

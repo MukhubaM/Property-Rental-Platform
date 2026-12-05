@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 
 import propertyrental.platform.identity.api.dto.request.LinkExternalIdentityRequest;
 import propertyrental.platform.identity.api.dto.response.ExternalIdentityResponse;
@@ -41,5 +42,15 @@ public class ExternalIdentityController {
     public List<ExternalIdentityResponse> getIdentities(@PathVariable("userId") UUID userId) {
 
         return externalIdentityService.getIdentities(userId);
+    }
+
+    @DeleteMapping("/{identityId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeIdentity(@PathVariable("userId")
+                               UUID userId,
+                               @PathVariable("identityId")
+                               UUID identityId) {
+
+        externalIdentityService.removeIdentity(userId, identityId);
     }
 }

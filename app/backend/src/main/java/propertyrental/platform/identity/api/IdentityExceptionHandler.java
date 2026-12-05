@@ -16,6 +16,7 @@ import propertyrental.platform.identity.domain.UserNotFoundException;
 import propertyrental.platform.identity.domain.UserRoleAlreadyAssignedException;
 import propertyrental.platform.identity.domain.UserRoleNotAssignedException;
 import propertyrental.platform.identity.domain.ExternalIdentityAlreadyLinkedException;
+import propertyrental.platform.identity.domain.ExternalIdentityNotFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -125,6 +126,15 @@ public class IdentityExceptionHandler {
     public ProblemDetail handleExternalIdentityAlreadyLinked(ExternalIdentityAlreadyLinkedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("External identity already linked");
+
+        return problem;
+    }
+
+    // 404 (if the identity doesn't exist or belongs to another user)
+    @ExceptionHandler(ExternalIdentityNotFoundException.class)
+    public ProblemDetail handleExternalIdentityNotFound(ExternalIdentityNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("External identity not found");
 
         return problem;
     }

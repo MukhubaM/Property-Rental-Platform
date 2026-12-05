@@ -4,11 +4,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -28,6 +31,7 @@ import propertyrental.platform.identity.api.dto.response.ExternalIdentityRespons
 import propertyrental.platform.identity.application.service.ExternalIdentityService;
 import propertyrental.platform.identity.domain.ExternalIdentityAlreadyLinkedException;
 import propertyrental.platform.identity.domain.UserNotFoundException;
+import propertyrental.platform.identity.domain.ExternalIdentityNotFoundException;
 
 @WebMvcTest(ExternalIdentityController.class)
 class ExternalIdentityControllerTest {
@@ -179,6 +183,50 @@ class ExternalIdentityControllerTest {
     @Test
     void listReturns400WhenTheUserIdIsNotAUuid() throws Exception {
         mockMvc.perform(get("/api/v1/users/abc/external-identities"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(externalIdentityService);
+    }
+
+    // ---- remove ----
+    @Test
+    void removeReturns204WithNoBody() throws Exception {
+        mockMvc.perform(delete(URL + "/" + IDENTITY_ID))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+    }
+
+    @Test
+    void removeReturns404WhenTheUserDoesNotExist() throws Exception {
+        doThrow(new UserNotFoundException(USER_ID))
+                .when(externalIdentityService).removeIdentity(USER_ID, IDENTITY_ID);
+
+        mockMvc.perform(delete(URL + "/" + IDENTITY_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("User not found"));
+    }
+
+    @Test
+    void removeReturns404WhenTheIdentityIsNotFound() throws Exception {
+        doThrow(new ExternalIdentityNotFoundException(IDENTITY_ID))
+                .when(externalIdentityService).removeIdentity(USER_ID, IDENTITY_ID);
+
+        mockMvc.perform(delete(URL + "/" + IDENTITY_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("External identity not found"));
+    }
+
+    @Test
+    void removeReturns400WhenTheUserIdIsNotAUuid() throws Exception {
+        mockMvc.perform(delete("/api/v1/users/abc/external-identities/" + IDENTITY_ID))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(externalIdentityService);
+    }
+
+    @Test
+    void removeReturns400WhenTheIdentityIdIsNotAUuid() throws Exception {
+        mockMvc.perform(delete(URL + "/abc"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(externalIdentityService);
