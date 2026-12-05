@@ -35,6 +35,7 @@ import propertyrental.platform.location.infrastructure.persistence.entity.Suburb
 import propertyrental.platform.location.infrastructure.persistence.repository.CityRepository;
 import propertyrental.platform.location.infrastructure.persistence.repository.ProvinceRepository;
 import propertyrental.platform.location.infrastructure.persistence.repository.SuburbRepository;
+import propertyrental.platform.listing.domain.PropertyNotFoundException;
 
 class PropertyServiceTest {
 
@@ -197,5 +198,40 @@ class PropertyServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DRAFT");
         verify(propertyRepository, never()).save(any());
+    }
+
+    // ---- get by id ----
+    @Test
+    void getByIdReturnsTheProperty() {
+        PropertyEntity entity = new PropertyEntity();
+        entity.setId(PROPERTY_ID);
+        entity.setOwnerId(OWNER_ID);
+        entity.setPropertyTypeId(1L);
+        entity.setListingStatusId(DRAFT_ID);
+        entity.setProvinceId(3L);
+        entity.setCityId(5L);
+        entity.setTitle("Sunny flat");
+        entity.setDescription("Two rooms near the taxi rank");
+        entity.setStreetAddress("12 Church Street");
+        entity.setPostalCode("0699");
+        entity.setLatitude(new BigDecimal("-23.904500"));
+        entity.setLongitude(new BigDecimal("29.468900"));
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.of(entity));
+
+        PropertyResponse response = service.getPropertyById(PROPERTY_ID);
+
+        assertThat(response.id()).isEqualTo(PROPERTY_ID);
+        assertThat(response.ownerId()).isEqualTo(OWNER_ID);
+        assertThat(response.title()).isEqualTo("Sunny flat");
+        assertThat(response.suburbId()).isNull();
+    }
+
+    @Test
+    void getByIdThrowsWhenNotFound() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getPropertyById(PROPERTY_ID))
+                .isInstanceOf(PropertyNotFoundException.class)
+                .hasMessageContaining(PROPERTY_ID.toString());
     }
 }

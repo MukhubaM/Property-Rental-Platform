@@ -1,5 +1,7 @@
 package propertyrental.platform.listing.application.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import propertyrental.platform.location.infrastructure.persistence.entity.Suburb
 import propertyrental.platform.location.infrastructure.persistence.repository.CityRepository;
 import propertyrental.platform.location.infrastructure.persistence.repository.ProvinceRepository;
 import propertyrental.platform.location.infrastructure.persistence.repository.SuburbRepository;
+import propertyrental.platform.listing.domain.PropertyNotFoundException;
 
 @Service
 @RequiredArgsConstructor
@@ -78,5 +81,14 @@ public class PropertyService {
         PropertyEntity saved = propertyRepository.save(propertyMapper.toEntity(request, draftStatusId));
 
         return propertyMapper.toResponse(saved);
+    }
+
+    // This method returns the property or fail with 404 if the id doesn't exist
+    @Transactional
+    public PropertyResponse getPropertyById(UUID id) {
+
+        return propertyRepository.findById(id)
+                .map(propertyMapper::toResponse)
+                .orElseThrow(() -> new PropertyNotFoundException(id));
     }
 }

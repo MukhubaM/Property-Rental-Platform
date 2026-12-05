@@ -31,6 +31,7 @@ import propertyrental.platform.listing.domain.RentalUnitInUseException;
 import propertyrental.platform.listing.domain.RentalUnitNotFoundException;
 import propertyrental.platform.listing.domain.RentalUnitPropertyNotFoundException;
 import propertyrental.platform.listing.domain.RentalUnitReferenceNotFoundException;
+import propertyrental.platform.listing.domain.PropertyNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
@@ -247,6 +248,15 @@ public class ListingExceptionHandler {
     public ProblemDetail handleRentalUnitInUse(RentalUnitInUseException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Rental unit in use");
+
+        return problem;
+    }
+
+    // 404 (the requested property id doesn't exist)
+    @ExceptionHandler(PropertyNotFoundException.class)
+    public ProblemDetail handlePropertyNotFound(PropertyNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Property not found");
 
         return problem;
     }

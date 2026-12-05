@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.math.BigDecimal;
 
@@ -28,6 +29,7 @@ import propertyrental.platform.listing.api.dto.response.PropertyResponse;
 import propertyrental.platform.listing.application.service.PropertyService;
 import propertyrental.platform.listing.domain.PropertyLocationMismatchException;
 import propertyrental.platform.listing.domain.PropertyReferenceNotFoundException;
+import propertyrental.platform.listing.domain.PropertyNotFoundException;
 
 @WebMvcTest(PropertyController.class)
 class PropertyControllerTest {
@@ -143,5 +145,34 @@ class PropertyControllerTest {
                         .content(body("Sunny flat", "-23.9045")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Inconsistent location"));
+    }
+
+    // ---- get by id ----
+    @Test
+    void getByIdReturns200WithTheProperty() throws Exception {
+        when(propertyService.getPropertyById(PROPERTY_ID)).thenReturn(response());
+
+        mockMvc.perform(get("/api/v1/properties/" + PROPERTY_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(PROPERTY_ID.toString()))
+                .andExpect(jsonPath("$.ownerId").value(OWNER_ID.toString()))
+                .andExpect(jsonPath("$.title").value("Sunny flat"));
+    }
+
+    @Test
+    void getByIdReturns404WhenNotFound() throws Exception {
+        when(propertyService.getPropertyById(PROPERTY_ID)).thenThrow(new PropertyNotFoundException(PROPERTY_ID));
+
+        mockMvc.perform(get("/api/v1/properties/" + PROPERTY_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Property not found"));
+    }
+
+    @Test
+    void getByIdReturns400WhenTheIdIsNotAUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/properties/abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(propertyService);
     }
 }
