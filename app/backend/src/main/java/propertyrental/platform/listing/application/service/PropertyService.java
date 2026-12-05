@@ -1,11 +1,21 @@
 package propertyrental.platform.listing.application.service;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 
+import jakarta.persistence.criteria.Predicate;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
@@ -24,6 +34,8 @@ import propertyrental.platform.location.infrastructure.persistence.repository.Ci
 import propertyrental.platform.location.infrastructure.persistence.repository.ProvinceRepository;
 import propertyrental.platform.location.infrastructure.persistence.repository.SuburbRepository;
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
+import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 @Service
 @RequiredArgsConstructor
@@ -39,6 +51,9 @@ public class PropertyService {
     private final CityRepository cityRepository;
     private final SuburbRepository suburbRepository;
     private final PropertyMapper propertyMapper;
+
+    private static final String PUBLISHED_STATUS_CODE = "PUBLISHED";
+    private static final int MAX_PAGE_SIZE = 100;
 
     @Transactional
     public PropertyResponse createProperty(CreatePropertyRequest request) {
@@ -90,5 +105,66 @@ public class PropertyService {
         return propertyRepository.findById(id)
                 .map(propertyMapper::toResponse)
                 .orElseThrow(() -> new PropertyNotFoundException(id));
+    }
+
+    // A page of properties, newest first. Every filter is optional and filters combine with AND
+    // No listing status given, only PUBLISHED properties are returned
+    @Transactional
+    public PageResponse<PropertyResponse> getProperties(int page, int size, Long provinceId, Long cityId,
+                                                        Long suburbId, Long propertyTypeId,
+                                                        Long listingStatusId, UUID ownerId) {
+        if (page < 0) {
+            throw new InvalidPropertyPageRequestException("page must be zero or more");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidPropertyPageRequestException("size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+
+        Long statusFilter = (listingStatusId != null) ? listingStatusId : publishedStatusId();
+
+        // Newest first, with the id as a tie-breaker so paging is stable
+        Pageable pageable = PageRequest.of(page, size,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
+
+        Page<PropertyEntity> result = propertyRepository.findAll(
+                hasFilters(provinceId, cityId, suburbId, propertyTypeId, statusFilter, ownerId), pageable);
+
+        return PageResponse.from(result.map(propertyMapper::toResponse));
+    }
+
+    // Only the filters that were given become predicates
+    private Specification<PropertyEntity> hasFilters(Long provinceId, Long cityId, Long suburbId,
+                                                     Long propertyTypeId, Long listingStatusId, UUID ownerId) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (provinceId != null) {
+                predicates.add(cb.equal(root.get("provinceId"), provinceId));
+            }
+            if (cityId != null) {
+                predicates.add(cb.equal(root.get("cityId"), cityId));
+            }
+            if (suburbId != null) {
+                predicates.add(cb.equal(root.get("suburbId"), suburbId));
+            }
+            if (propertyTypeId != null) {
+                predicates.add(cb.equal(root.get("propertyTypeId"), propertyTypeId));
+            }
+            if (listingStatusId != null) {
+                predicates.add(cb.equal(root.get("listingStatusId"), listingStatusId));
+            }
+            if (ownerId != null) {
+                predicates.add(cb.equal(root.get("ownerId"), ownerId));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    private Long publishedStatusId() {
+
+        return listingStatusRepository.findByCode(PUBLISHED_STATUS_CODE)
+                .map(ListingStatusEntity::getId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Listing status " + PUBLISHED_STATUS_CODE + " is missing from the database"));
     }
 }

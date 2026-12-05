@@ -14,10 +14,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
 import propertyrental.platform.listing.api.dto.response.PropertyResponse;
 import propertyrental.platform.listing.application.service.PropertyService;
+import propertyrental.platform.shared.PageResponse;
 
 @RestController
 @RequestMapping("/api/v1/properties")
@@ -37,5 +39,20 @@ public class PropertyController {
     public PropertyResponse getProperty(@PathVariable("id") UUID id) {
 
         return propertyService.getPropertyById(id);
+    }
+
+    @GetMapping
+    public PageResponse<PropertyResponse> getProperties(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "provinceId", required = false) Long provinceId,
+            @RequestParam(name = "cityId", required = false) Long cityId,
+            @RequestParam(name = "suburbId", required = false) Long suburbId,
+            @RequestParam(name = "propertyTypeId", required = false) Long propertyTypeId,
+            @RequestParam(name = "listingStatusId", required = false) Long listingStatusId,
+            @RequestParam(name = "ownerId", required = false) UUID ownerId) {
+
+        return propertyService.getProperties(page, size, provinceId, cityId, suburbId,
+                propertyTypeId, listingStatusId, ownerId);
     }
 }
