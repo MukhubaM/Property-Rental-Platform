@@ -9,14 +9,33 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.times;
+
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 
 import java.math.BigDecimal;
-
 import java.util.Optional;
 import java.util.UUID;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
@@ -36,6 +55,8 @@ import propertyrental.platform.location.infrastructure.persistence.repository.Ci
 import propertyrental.platform.location.infrastructure.persistence.repository.ProvinceRepository;
 import propertyrental.platform.location.infrastructure.persistence.repository.SuburbRepository;
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
+import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 class PropertyServiceTest {
 
@@ -233,5 +254,171 @@ class PropertyServiceTest {
         assertThatThrownBy(() -> service.getPropertyById(PROPERTY_ID))
                 .isInstanceOf(PropertyNotFoundException.class)
                 .hasMessageContaining(PROPERTY_ID.toString());
+    }
+
+    // ---- list: shared fixtures ----
+
+    private static final Long PUBLISHED_ID = 2L;
+
+    @SuppressWarnings("unchecked")
+    private final Root<PropertyEntity> root = mock(Root.class);
+    private final CriteriaQuery<?> criteriaQuery = mock(CriteriaQuery.class);
+    private final CriteriaBuilder criteriaBuilder = mock(CriteriaBuilder.class);
+    private final Map<String, Path<Object>> paths = new HashMap<>();
+
+    // Stand-ins for the JPA criteria objects, so the filters can be checked without a database
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void prepareCriteria() {
+        for (String name : List.of("provinceId", "cityId", "suburbId", "propertyTypeId", "listingStatusId", "ownerId")) {
+            Path<Object> path = mock(Path.class);
+            paths.put(name, path);
+            doReturn(path).when(root).get(name);
+        }
+        when(criteriaBuilder.equal(any(Expression.class), any(Object.class))).thenReturn(mock(Predicate.class));
+    }
+
+    private void publishedStatusExists() {
+        ListingStatusEntity published = new ListingStatusEntity();
+        published.setId(PUBLISHED_ID);
+        published.setCode("PUBLISHED");
+        published.setName("Published");
+        when(listingStatusRepository.findByCode("PUBLISHED")).thenReturn(Optional.of(published));
+    }
+
+    private PropertyEntity listedProperty() {
+        PropertyEntity entity = new PropertyEntity();
+        entity.setId(PROPERTY_ID);
+        entity.setOwnerId(OWNER_ID);
+        entity.setPropertyTypeId(1L);
+        entity.setListingStatusId(PUBLISHED_ID);
+        entity.setProvinceId(3L);
+        entity.setCityId(5L);
+        entity.setTitle("Sunny flat");
+        entity.setDescription("Two rooms near the taxi rank");
+        entity.setStreetAddress("12 Church Street");
+        entity.setPostalCode("0699");
+        entity.setLatitude(new BigDecimal("-23.904500"));
+        entity.setLongitude(new BigDecimal("29.468900"));
+        return entity;
+    }
+
+    private void repositoryReturnsOneProperty() {
+        when(propertyRepository.findAll(ArgumentMatchers.<Specification<PropertyEntity>>any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(listedProperty()), PageRequest.of(0, 20), 1));
+    }
+
+    // Runs the specification the service passed to the repository against the stand-in criteria objects
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void applyCapturedSpecification() {
+        ArgumentCaptor<Specification> captor = ArgumentCaptor.forClass(Specification.class);
+        verify(propertyRepository).findAll(captor.capture(), any(Pageable.class));
+        captor.getValue().toPredicate(root, criteriaQuery, criteriaBuilder);
+    }
+
+    private void verifyEqual(String field, Object value) {
+        verify(criteriaBuilder).equal(paths.get(field), value);
+    }
+
+// ---- list ----
+    @Test
+    void listReturnsAPageNewestFirst() {
+        publishedStatusExists();
+        repositoryReturnsOneProperty();
+
+        PageResponse<PropertyResponse> page = service.getProperties(0, 20, null, null, null, null, null, null);
+
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).id()).isEqualTo(PROPERTY_ID);
+        assertThat(page.page()).isEqualTo(0);
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.totalElements()).isEqualTo(1L);
+        assertThat(page.totalPages()).isEqualTo(1);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(propertyRepository).findAll(ArgumentMatchers.<Specification<PropertyEntity>>any(), captor.capture());
+        assertThat(captor.getValue().getSort().getOrderFor("createdAt").getDirection())
+                .isEqualTo(Sort.Direction.DESC);
+        assertThat(captor.getValue().getSort().getOrderFor("id")).isNotNull();
+    }
+
+    @Test
+    void listDefaultsToPublishedProperties() {
+        prepareCriteria();
+        publishedStatusExists();
+        repositoryReturnsOneProperty();
+
+        service.getProperties(0, 20, null, null, null, null, null, null);
+
+        applyCapturedSpecification();
+        verifyEqual("listingStatusId", PUBLISHED_ID);
+    }
+
+    @Test
+    void listUsesTheGivenListingStatusAndSkipsTheDefaultLookup() {
+        prepareCriteria();
+        repositoryReturnsOneProperty();
+
+        service.getProperties(0, 20, null, null, null, null, DRAFT_ID, null);
+
+        verify(listingStatusRepository, never()).findByCode("PUBLISHED");
+        applyCapturedSpecification();
+        verifyEqual("listingStatusId", DRAFT_ID);
+    }
+
+    @Test
+    void listAppliesEveryFilter() {
+        prepareCriteria();
+        repositoryReturnsOneProperty();
+
+        service.getProperties(0, 20, 3L, 5L, 7L, 1L, DRAFT_ID, OWNER_ID);
+
+        applyCapturedSpecification();
+        verifyEqual("provinceId", 3L);
+        verifyEqual("cityId", 5L);
+        verifyEqual("suburbId", 7L);
+        verifyEqual("propertyTypeId", 1L);
+        verifyEqual("listingStatusId", DRAFT_ID);
+        verifyEqual("ownerId", OWNER_ID);
+    }
+
+    @Test
+    void listWithNoFiltersOnlyRestrictsTheStatus() {
+        prepareCriteria();
+        publishedStatusExists();
+        repositoryReturnsOneProperty();
+
+        service.getProperties(0, 20, null, null, null, null, null, null);
+
+        applyCapturedSpecification();
+        verify(criteriaBuilder, times(1)).equal(any(Expression.class), any(Object.class));
+    }
+
+    @Test
+    void listThrowsWhenThePublishedStatusIsMissing() {
+        when(listingStatusRepository.findByCode("PUBLISHED")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getProperties(0, 20, null, null, null, null, null, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PUBLISHED");
+        verify(propertyRepository, never())
+                .findAll(ArgumentMatchers.<Specification<PropertyEntity>>any(), any(Pageable.class));
+    }
+
+    @Test
+    void listRejectsANegativePage() {
+        assertThatThrownBy(() -> service.getProperties(-1, 20, null, null, null, null, null, null))
+                .isInstanceOf(InvalidPropertyPageRequestException.class);
+    }
+
+    @Test
+    void listRejectsASizeOfZero() {
+        assertThatThrownBy(() -> service.getProperties(0, 0, null, null, null, null, null, null))
+                .isInstanceOf(InvalidPropertyPageRequestException.class);
+    }
+
+    @Test
+    void listRejectsASizeAboveTheMaximum() {
+        assertThatThrownBy(() -> service.getProperties(0, 101, null, null, null, null, null, null))
+                .isInstanceOf(InvalidPropertyPageRequestException.class);
     }
 }

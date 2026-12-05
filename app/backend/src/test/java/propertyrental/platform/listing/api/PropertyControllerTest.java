@@ -3,6 +3,7 @@ package propertyrental.platform.listing.api;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,10 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.math.BigDecimal;
-
 import java.time.Instant;
-
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +30,8 @@ import propertyrental.platform.listing.application.service.PropertyService;
 import propertyrental.platform.listing.domain.PropertyLocationMismatchException;
 import propertyrental.platform.listing.domain.PropertyReferenceNotFoundException;
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
+import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 @WebMvcTest(PropertyController.class)
 class PropertyControllerTest {
@@ -171,6 +173,75 @@ class PropertyControllerTest {
     @Test
     void getByIdReturns400WhenTheIdIsNotAUuid() throws Exception {
         mockMvc.perform(get("/api/v1/properties/abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    // ---- list ----
+    @Test
+    void listReturns200WithAPageUsingTheDefaults() throws Exception {
+        when(propertyService.getProperties(0, 20, null, null, null, null, null, null))
+                .thenReturn(new PageResponse<>(List.of(response()), 0, 20, 1L, 1));
+
+        mockMvc.perform(get("/api/v1/properties"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(PROPERTY_ID.toString()))
+                .andExpect(jsonPath("$.content[0].title").value("Sunny flat"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void listPassesEveryParameterToTheService() throws Exception {
+        when(propertyService.getProperties(1, 5, 3L, 5L, 7L, 1L, 2L, OWNER_ID))
+                .thenReturn(new PageResponse<>(List.of(), 1, 5, 0L, 0));
+
+        mockMvc.perform(get("/api/v1/properties")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .param("provinceId", "3")
+                        .param("cityId", "5")
+                        .param("suburbId", "7")
+                        .param("propertyTypeId", "1")
+                        .param("listingStatusId", "2")
+                        .param("ownerId", OWNER_ID.toString()))
+                .andExpect(status().isOk());
+
+        verify(propertyService).getProperties(1, 5, 3L, 5L, 7L, 1L, 2L, OWNER_ID);
+    }
+
+    @Test
+    void listReturns400WhenThePagingIsInvalid() throws Exception {
+        when(propertyService.getProperties(0, 101, null, null, null, null, null, null))
+                .thenThrow(new InvalidPropertyPageRequestException("size must be between 1 and 100"));
+
+        mockMvc.perform(get("/api/v1/properties").param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid paging parameters"));
+    }
+
+    @Test
+    void listReturns400WhenAFilterIdIsNotANumber() throws Exception {
+        mockMvc.perform(get("/api/v1/properties").param("provinceId", "abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void listReturns400WhenTheOwnerIdIsNotAUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/properties").param("ownerId", "abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void listReturns400WhenThePageIsNotANumber() throws Exception {
+        mockMvc.perform(get("/api/v1/properties").param("page", "abc"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(propertyService);

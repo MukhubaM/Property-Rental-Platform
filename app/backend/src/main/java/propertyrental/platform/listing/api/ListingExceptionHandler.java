@@ -32,6 +32,7 @@ import propertyrental.platform.listing.domain.RentalUnitNotFoundException;
 import propertyrental.platform.listing.domain.RentalUnitPropertyNotFoundException;
 import propertyrental.platform.listing.domain.RentalUnitReferenceNotFoundException;
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
+import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
@@ -257,6 +258,15 @@ public class ListingExceptionHandler {
     public ProblemDetail handlePropertyNotFound(PropertyNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Property not found");
+
+        return problem;
+    }
+
+    // 400 (the page or size parameter is out of range)
+    @ExceptionHandler(InvalidPropertyPageRequestException.class)
+    public ProblemDetail handleInvalidPropertyPageRequest(InvalidPropertyPageRequestException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Invalid paging parameters");
 
         return problem;
     }
