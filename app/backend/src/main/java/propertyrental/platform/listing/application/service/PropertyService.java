@@ -36,6 +36,7 @@ import propertyrental.platform.location.infrastructure.persistence.repository.Su
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
 
 @Service
 @RequiredArgsConstructor
@@ -55,37 +56,15 @@ public class PropertyService {
     private static final String PUBLISHED_STATUS_CODE = "PUBLISHED";
     private static final int MAX_PAGE_SIZE = 100;
 
+
     @Transactional
     public PropertyResponse createProperty(CreatePropertyRequest request) {
 
-        // Every reference must exist, otherwise 400 naming the field
+        // The owner must exist, otherwise 400 naming the field
         if (!userRepository.existsById(request.ownerId())) {
             throw new PropertyReferenceNotFoundException("ownerId", request.ownerId());
         }
-        if (!propertyTypeRepository.existsById(request.propertyTypeId())) {
-            throw new PropertyReferenceNotFoundException("propertyTypeId", request.propertyTypeId());
-        }
-        if (!provinceRepository.existsById(request.provinceId())) {
-            throw new PropertyReferenceNotFoundException("provinceId", request.provinceId());
-        }
-
-        // The city must exist and belong to the province
-        CityEntity city = cityRepository.findById(request.cityId())
-                .orElseThrow(() -> new PropertyReferenceNotFoundException("cityId", request.cityId()));
-        if (!city.getProvinceId().equals(request.provinceId())) {
-            throw new PropertyLocationMismatchException(
-                    "City " + request.cityId() + " does not belong to province " + request.provinceId());
-        }
-
-        // The suburb is optional, but when given it must exist and belong to the city
-        if (request.suburbId() != null) {
-            SuburbEntity suburb = suburbRepository.findById(request.suburbId())
-                    .orElseThrow(() -> new PropertyReferenceNotFoundException("suburbId", request.suburbId()));
-            if (!suburb.getCityId().equals(request.cityId())) {
-                throw new PropertyLocationMismatchException(
-                        "Suburb " + request.suburbId() + " does not belong to city " + request.cityId());
-            }
-        }
+        requireTypeAndLocation(request.propertyTypeId(), request.provinceId(), request.cityId(), request.suburbId());
 
         // New properties always start as DRAFT
         Long draftStatusId = listingStatusRepository.findByCode(DRAFT_STATUS_CODE)
@@ -94,7 +73,6 @@ public class PropertyService {
                         "Listing status " + DRAFT_STATUS_CODE + " is missing from the database"));
 
         PropertyEntity saved = propertyRepository.save(propertyMapper.toEntity(request, draftStatusId));
-
         return propertyMapper.toResponse(saved);
     }
 
@@ -107,8 +85,7 @@ public class PropertyService {
                 .orElseThrow(() -> new PropertyNotFoundException(id));
     }
 
-    // A page of properties, newest first. Every filter is optional and filters combine with AND
-    // No listing status given, only PUBLISHED properties are returned
+    // A page of properties, newest first. Every filter is optional and filters combine with AND No listing status given, only PUBLISHED properties are returned
     @Transactional
     public PageResponse<PropertyResponse> getProperties(int page, int size, Long provinceId, Long cityId,
                                                         Long suburbId, Long propertyTypeId,
@@ -166,5 +143,49 @@ public class PropertyService {
                 .map(ListingStatusEntity::getId)
                 .orElseThrow(() -> new IllegalStateException(
                         "Listing status " + PUBLISHED_STATUS_CODE + " is missing from the database"));
+    }
+
+    @Transactional
+    public PropertyResponse updateProperty(UUID id, UpdatePropertyRequest request) {
+
+        // 404 if the property doesn't exist
+        PropertyEntity property = propertyRepository.findById(id)
+                .orElseThrow(() -> new PropertyNotFoundException(id));
+
+        // Every reference must exist and the location must be consistent, otherwise 400 naming the field
+        requireTypeAndLocation(request.propertyTypeId(), request.provinceId(), request.cityId(), request.suburbId());
+        if (!listingStatusRepository.existsById(request.listingStatusId())) {
+            throw new PropertyReferenceNotFoundException("listingStatusId", request.listingStatusId());
+        }
+
+        propertyMapper.updateEntity(property, request);
+        return propertyMapper.toResponse(propertyRepository.save(property));
+    }
+
+    // Shared by create and update (the type, province, city and suburb must exist, and the city must belong to the province and the suburb to the city)
+    private void requireTypeAndLocation(Long propertyTypeId, Long provinceId, Long cityId, Long suburbId) {
+        if (!propertyTypeRepository.existsById(propertyTypeId)) {
+            throw new PropertyReferenceNotFoundException("propertyTypeId", propertyTypeId);
+        }
+        if (!provinceRepository.existsById(provinceId)) {
+            throw new PropertyReferenceNotFoundException("provinceId", provinceId);
+        }
+
+        CityEntity city = cityRepository.findById(cityId)
+                .orElseThrow(() -> new PropertyReferenceNotFoundException("cityId", cityId));
+        if (!city.getProvinceId().equals(provinceId)) {
+            throw new PropertyLocationMismatchException(
+                    "City " + cityId + " does not belong to province " + provinceId);
+        }
+
+        // The suburb is optional, but when given it must exist and belong to the city
+        if (suburbId != null) {
+            SuburbEntity suburb = suburbRepository.findById(suburbId)
+                    .orElseThrow(() -> new PropertyReferenceNotFoundException("suburbId", suburbId));
+            if (!suburb.getCityId().equals(cityId)) {
+                throw new PropertyLocationMismatchException(
+                        "Suburb " + suburbId + " does not belong to city " + cityId);
+            }
+        }
     }
 }
