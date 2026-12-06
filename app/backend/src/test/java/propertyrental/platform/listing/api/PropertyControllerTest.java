@@ -1,6 +1,7 @@
 package propertyrental.platform.listing.api;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -32,6 +34,8 @@ import propertyrental.platform.listing.domain.PropertyReferenceNotFoundException
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
+import propertyrental.platform.listing.domain.PropertyNotFoundException;
 
 @WebMvcTest(PropertyController.class)
 class PropertyControllerTest {
@@ -245,5 +249,117 @@ class PropertyControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(propertyService);
+    }
+
+    // ---- update ----
+    private static String updateBody(String title, String latitude) {
+        return """
+            {"propertyTypeId":1,"listingStatusId":2,"provinceId":3,"cityId":5,"suburbId":7,
+             "title":"%s","description":"Three rooms near the taxi rank",
+             "streetAddress":"14 Church Street","postalCode":"0700",
+             "latitude":%s,"longitude":29.4}
+            """.formatted(title, latitude);
+    }
+
+    private PropertyResponse updatedResponse() {
+        return new PropertyResponse(PROPERTY_ID, OWNER_ID, 1L, 2L, 3L, 5L, 7L, "Sunny flat 2",
+                "Three rooms near the taxi rank", "14 Church Street", "0700",
+                new BigDecimal("-23.9"), new BigDecimal("29.4"), Instant.now(), Instant.now());
+    }
+
+    @Test
+    void updateReturns200WithTheUpdatedProperty() throws Exception {
+        when(propertyService.updateProperty(eq(PROPERTY_ID), any(UpdatePropertyRequest.class)))
+                .thenReturn(updatedResponse());
+
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("Sunny flat 2", "-23.9")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(PROPERTY_ID.toString()))
+                .andExpect(jsonPath("$.ownerId").value(OWNER_ID.toString()))
+                .andExpect(jsonPath("$.listingStatusId").value(2))
+                .andExpect(jsonPath("$.title").value("Sunny flat 2"));
+    }
+
+    @Test
+    void updateReturns400WhenTheTitleIsBlank() throws Exception {
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("", "-23.9")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.title").exists());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void updateReturns400WhenTheLatitudeIsOutOfRange() throws Exception {
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("Sunny flat 2", "91.0")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.latitude").exists());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void updateReturns400WhenTheListingStatusIdIsMissing() throws Exception {
+        String noStatus = updateBody("Sunny flat 2", "-23.9").replace("\"listingStatusId\":2,", "");
+
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(noStatus))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.listingStatusId").exists());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void updateReturns400WhenTheIdIsNotAUuid() throws Exception {
+        mockMvc.perform(put("/api/v1/properties/abc")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("Sunny flat 2", "-23.9")))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void updateReturns404WhenThePropertyDoesNotExist() throws Exception {
+        when(propertyService.updateProperty(eq(PROPERTY_ID), any(UpdatePropertyRequest.class)))
+                .thenThrow(new PropertyNotFoundException(PROPERTY_ID));
+
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("Sunny flat 2", "-23.9")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Property not found"));
+    }
+
+    @Test
+    void updateReturns400WhenAReferencedRecordDoesNotExist() throws Exception {
+        when(propertyService.updateProperty(eq(PROPERTY_ID), any(UpdatePropertyRequest.class)))
+                .thenThrow(new PropertyReferenceNotFoundException("propertyTypeId", 99999L));
+
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("Sunny flat 2", "-23.9")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Referenced record does not exist"));
+    }
+
+    @Test
+    void updateReturns400WhenTheLocationIsInconsistent() throws Exception {
+        when(propertyService.updateProperty(eq(PROPERTY_ID), any(UpdatePropertyRequest.class)))
+                .thenThrow(new PropertyLocationMismatchException("City 5 does not belong to province 3"));
+
+        mockMvc.perform(put("/api/v1/properties/" + PROPERTY_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody("Sunny flat 2", "-23.9")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Inconsistent location"));
     }
 }

@@ -15,11 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PutMapping;
 
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
 import propertyrental.platform.listing.api.dto.response.PropertyResponse;
 import propertyrental.platform.listing.application.service.PropertyService;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
 
 @RestController
 @RequestMapping("/api/v1/properties")
@@ -54,5 +56,11 @@ public class PropertyController {
 
         return propertyService.getProperties(page, size, provinceId, cityId, suburbId,
                 propertyTypeId, listingStatusId, ownerId);
+    }
+
+    @PutMapping("/{id}")
+    public PropertyResponse updateProperty(@PathVariable("id") UUID id,
+                                           @Valid @RequestBody UpdatePropertyRequest request) {
+        return propertyService.updateProperty(id, request);
     }
 }

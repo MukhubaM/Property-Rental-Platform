@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
 import propertyrental.platform.listing.api.dto.response.PropertyResponse;
 import propertyrental.platform.listing.infrastructure.persistence.entity.PropertyEntity;
-
+import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
 @Component
 public class PropertyMapper {
 
@@ -26,6 +26,21 @@ public class PropertyMapper {
         property.setLongitude(request.longitude());
 
         return property;
+    }
+
+    // This method applies an update request in place; The owner is deliberately not touched
+    public void updateEntity(PropertyEntity property, UpdatePropertyRequest request) {
+        property.setPropertyTypeId(request.propertyTypeId());
+        property.setListingStatusId(request.listingStatusId());
+        property.setProvinceId(request.provinceId());
+        property.setCityId(request.cityId());
+        property.setSuburbId(request.suburbId());
+        property.setTitle(request.title());
+        property.setDescription(request.description());
+        property.setStreetAddress(request.streetAddress());
+        property.setPostalCode(request.postalCode());
+        property.setLatitude(request.latitude());
+        property.setLongitude(request.longitude());
     }
 
     // This convert an entity to the response DTO so that the entity is never exposed

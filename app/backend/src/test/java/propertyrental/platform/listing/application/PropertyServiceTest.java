@@ -57,6 +57,8 @@ import propertyrental.platform.location.infrastructure.persistence.repository.Su
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
+import propertyrental.platform.listing.domain.PropertyNotFoundException;
 
 class PropertyServiceTest {
 
@@ -420,5 +422,147 @@ class PropertyServiceTest {
     void listRejectsASizeAboveTheMaximum() {
         assertThatThrownBy(() -> service.getProperties(0, 101, null, null, null, null, null, null))
                 .isInstanceOf(InvalidPropertyPageRequestException.class);
+    }
+
+    // ---- update ----
+    private PropertyEntity storedProperty() {
+        PropertyEntity entity = new PropertyEntity();
+        entity.setId(PROPERTY_ID);
+        entity.setOwnerId(OWNER_ID);
+        entity.setPropertyTypeId(1L);
+        entity.setListingStatusId(DRAFT_ID);
+        entity.setProvinceId(3L);
+        entity.setCityId(5L);
+        entity.setSuburbId(7L);
+        entity.setTitle("Sunny flat");
+        entity.setDescription("Two rooms near the taxi rank");
+        entity.setStreetAddress("12 Church Street");
+        entity.setPostalCode("0699");
+        entity.setLatitude(new BigDecimal("-23.904500"));
+        entity.setLongitude(new BigDecimal("29.468900"));
+        return entity;
+    }
+
+    private UpdatePropertyRequest updateRequest(Long suburbId, Long listingStatusId) {
+        return new UpdatePropertyRequest(1L, listingStatusId, 3L, 5L, suburbId, "Sunny flat 2",
+                "Three rooms near the taxi rank", "14 Church Street", "0700",
+                new BigDecimal("-23.900000"), new BigDecimal("29.400000"));
+    }
+
+    private void propertyAndStatusExist() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.of(storedProperty()));
+        when(listingStatusRepository.existsById(2L)).thenReturn(true);
+    }
+
+    @Test
+    void updateSavesTheNewValuesAndKeepsTheOwner() {
+        propertyAndStatusExist();
+
+        PropertyResponse response = service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L));
+
+        assertThat(response.id()).isEqualTo(PROPERTY_ID);
+        assertThat(response.ownerId()).isEqualTo(OWNER_ID);
+        assertThat(response.listingStatusId()).isEqualTo(2L);
+        assertThat(response.title()).isEqualTo("Sunny flat 2");
+        assertThat(response.streetAddress()).isEqualTo("14 Church Street");
+        assertThat(response.suburbId()).isEqualTo(7L);
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void updateWorksWithoutASuburb() {
+        propertyAndStatusExist();
+
+        PropertyResponse response = service.updateProperty(PROPERTY_ID, updateRequest(null, 2L));
+
+        assertThat(response.suburbId()).isNull();
+        verifyNoInteractions(suburbRepository);
+    }
+
+    @Test
+    void updateThrowsWhenThePropertyDoesNotExist() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyNotFoundException.class)
+                .hasMessageContaining(PROPERTY_ID.toString());
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenThePropertyTypeDoesNotExist() {
+        propertyAndStatusExist();
+        when(propertyTypeRepository.existsById(1L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyReferenceNotFoundException.class)
+                .hasMessageContaining("propertyTypeId");
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenTheListingStatusDoesNotExist() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.of(storedProperty()));
+        when(listingStatusRepository.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 99L)))
+                .isInstanceOf(PropertyReferenceNotFoundException.class)
+                .hasMessageContaining("listingStatusId");
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenTheProvinceDoesNotExist() {
+        propertyAndStatusExist();
+        when(provinceRepository.existsById(3L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyReferenceNotFoundException.class)
+                .hasMessageContaining("provinceId");
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenTheCityDoesNotExist() {
+        propertyAndStatusExist();
+        when(cityRepository.findById(5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyReferenceNotFoundException.class)
+                .hasMessageContaining("cityId");
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenTheCityIsNotInTheProvince() {
+        propertyAndStatusExist();
+        when(cityRepository.findById(5L)).thenReturn(Optional.of(city(5L, 99L)));
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyLocationMismatchException.class)
+                .hasMessageContaining("City");
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenTheSuburbDoesNotExist() {
+        propertyAndStatusExist();
+        when(suburbRepository.findById(7L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyReferenceNotFoundException.class)
+                .hasMessageContaining("suburbId");
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void updateThrowsWhenTheSuburbIsNotInTheCity() {
+        propertyAndStatusExist();
+        when(suburbRepository.findById(7L)).thenReturn(Optional.of(suburb(7L, 99L)));
+
+        assertThatThrownBy(() -> service.updateProperty(PROPERTY_ID, updateRequest(7L, 2L)))
+                .isInstanceOf(PropertyLocationMismatchException.class)
+                .hasMessageContaining("Suburb");
+        verify(propertyRepository, never()).save(any());
     }
 }
