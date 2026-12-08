@@ -33,6 +33,7 @@ import propertyrental.platform.listing.domain.RentalUnitPropertyNotFoundExceptio
 import propertyrental.platform.listing.domain.RentalUnitReferenceNotFoundException;
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
+import propertyrental.platform.listing.domain.PropertyInUseException;
 
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
@@ -267,6 +268,15 @@ public class ListingExceptionHandler {
     public ProblemDetail handleInvalidPropertyPageRequest(InvalidPropertyPageRequestException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Invalid paging parameters");
+
+        return problem;
+    }
+
+    // 409 (the property still has rental units or other records, so it can't be deleted)
+    @ExceptionHandler(PropertyInUseException.class)
+    public ProblemDetail handlePropertyInUse(PropertyInUseException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Property in use");
 
         return problem;
     }

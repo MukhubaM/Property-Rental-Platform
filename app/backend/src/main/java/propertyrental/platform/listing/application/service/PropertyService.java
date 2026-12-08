@@ -10,6 +10,7 @@ import jakarta.persistence.criteria.Predicate;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +38,8 @@ import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.shared.PageResponse;
 import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
+import propertyrental.platform.listing.domain.PropertyInUseException;
+import propertyrental.platform.listing.infrastructure.persistence.repository.RentalUnitRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +54,7 @@ public class PropertyService {
     private final ProvinceRepository provinceRepository;
     private final CityRepository cityRepository;
     private final SuburbRepository suburbRepository;
+    private final RentalUnitRepository rentalUnitRepository;
     private final PropertyMapper propertyMapper;
 
     private static final String PUBLISHED_STATUS_CODE = "PUBLISHED";
@@ -159,10 +163,11 @@ public class PropertyService {
         }
 
         propertyMapper.updateEntity(property, request);
+
         return propertyMapper.toResponse(propertyRepository.save(property));
     }
 
-    // Shared by create and update (the type, province, city and suburb must exist, and the city must belong to the province and the suburb to the city)
+    // Shared by create and update (the type, province, city and suburb must exist and the city must belong to the province and the suburb to the city)
     private void requireTypeAndLocation(Long propertyTypeId, Long provinceId, Long cityId, Long suburbId) {
         if (!propertyTypeRepository.existsById(propertyTypeId)) {
             throw new PropertyReferenceNotFoundException("propertyTypeId", propertyTypeId);
@@ -178,7 +183,7 @@ public class PropertyService {
                     "City " + cityId + " does not belong to province " + provinceId);
         }
 
-        // The suburb is optional, but when given it must exist and belong to the city
+        // The suburb is optional but when given it must exist and belong to the city
         if (suburbId != null) {
             SuburbEntity suburb = suburbRepository.findById(suburbId)
                     .orElseThrow(() -> new PropertyReferenceNotFoundException("suburbId", suburbId));
@@ -186,6 +191,26 @@ public class PropertyService {
                 throw new PropertyLocationMismatchException(
                         "Suburb " + suburbId + " does not belong to city " + cityId);
             }
+        }
+    }
+
+    @Transactional
+    public void deleteProperty(UUID id) {
+
+        // 404 if the property doesn't exist
+        PropertyEntity property = propertyRepository.findById(id)
+                .orElseThrow(() -> new PropertyNotFoundException(id));
+
+        // A property with rental units is never deleted, whatever the foreign key rule says
+        if (rentalUnitRepository.existsByPropertyId(id)) {
+            throw new PropertyInUseException(id);
+        }
+
+        try {
+            propertyRepository.delete(property);
+            propertyRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new PropertyInUseException(id);
         }
     }
 }

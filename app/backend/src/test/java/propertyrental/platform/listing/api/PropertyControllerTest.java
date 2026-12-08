@@ -5,12 +5,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -35,7 +38,7 @@ import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.shared.PageResponse;
 import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
-import propertyrental.platform.listing.domain.PropertyNotFoundException;
+import propertyrental.platform.listing.domain.PropertyInUseException;
 
 @WebMvcTest(PropertyController.class)
 class PropertyControllerTest {
@@ -361,5 +364,39 @@ class PropertyControllerTest {
                         .content(updateBody("Sunny flat 2", "-23.9")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Inconsistent location"));
+    }
+
+    // ---- delete ----
+    @Test
+    void deleteReturns204WithNoBody() throws Exception {
+        mockMvc.perform(delete("/api/v1/properties/" + PROPERTY_ID))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+    }
+
+    @Test
+    void deleteReturns404WhenThePropertyDoesNotExist() throws Exception {
+        doThrow(new PropertyNotFoundException(PROPERTY_ID)).when(propertyService).deleteProperty(PROPERTY_ID);
+
+        mockMvc.perform(delete("/api/v1/properties/" + PROPERTY_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Property not found"));
+    }
+
+    @Test
+    void deleteReturns409WhenThePropertyIsInUse() throws Exception {
+        doThrow(new PropertyInUseException(PROPERTY_ID)).when(propertyService).deleteProperty(PROPERTY_ID);
+
+        mockMvc.perform(delete("/api/v1/properties/" + PROPERTY_ID))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Property in use"));
+    }
+
+    @Test
+    void deleteReturns400WhenTheIdIsNotAUuid() throws Exception {
+        mockMvc.perform(delete("/api/v1/properties/abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(propertyService);
     }
 }
