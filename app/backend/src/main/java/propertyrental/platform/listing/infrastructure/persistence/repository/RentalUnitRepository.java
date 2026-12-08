@@ -13,4 +13,7 @@ public interface RentalUnitRepository extends JpaRepository<RentalUnitEntity, UU
 
     // A property's units is sorted by name, the service applies the optional filters
     List<RentalUnitEntity> findByPropertyIdOrderByNameAsc(UUID propertyId);
+
+    // This is used by property delete (a property that still has rental units cannot be deleted)
+    boolean existsByPropertyId(UUID propertyId);
 }

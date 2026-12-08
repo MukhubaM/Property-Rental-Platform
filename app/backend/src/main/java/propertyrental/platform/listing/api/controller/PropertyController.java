@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
 import propertyrental.platform.listing.api.dto.response.PropertyResponse;
@@ -59,8 +60,17 @@ public class PropertyController {
     }
 
     @PutMapping("/{id}")
-    public PropertyResponse updateProperty(@PathVariable("id") UUID id,
-                                           @Valid @RequestBody UpdatePropertyRequest request) {
+    public PropertyResponse updateProperty(@PathVariable("id")
+                                           UUID id,
+                                           @Valid @RequestBody
+                                           UpdatePropertyRequest request) {
+
         return propertyService.updateProperty(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteProperty(@PathVariable("id") UUID id) {
+        propertyService.deleteProperty(id);
     }
 }

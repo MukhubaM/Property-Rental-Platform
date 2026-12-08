@@ -3,7 +3,6 @@ package propertyrental.platform.listing.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,6 +10,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
 
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -31,11 +32,13 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
 import propertyrental.platform.listing.api.dto.request.CreatePropertyRequest;
@@ -58,7 +61,8 @@ import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.shared.PageResponse;
 import propertyrental.platform.listing.api.dto.request.UpdatePropertyRequest;
-import propertyrental.platform.listing.domain.PropertyNotFoundException;
+import propertyrental.platform.listing.infrastructure.persistence.repository.RentalUnitRepository;
+import propertyrental.platform.listing.domain.PropertyInUseException;
 
 class PropertyServiceTest {
 
@@ -74,9 +78,11 @@ class PropertyServiceTest {
     private final CityRepository cityRepository = mock(CityRepository.class);
     private final SuburbRepository suburbRepository = mock(SuburbRepository.class);
 
+    private final RentalUnitRepository rentalUnitRepository = mock(RentalUnitRepository.class);
+
     private final PropertyService service = new PropertyService(
             propertyRepository, userRepository, propertyTypeRepository, listingStatusRepository,
-            provinceRepository, cityRepository, suburbRepository, new PropertyMapper());
+            provinceRepository, cityRepository, suburbRepository, rentalUnitRepository, new PropertyMapper());
 
     private CreatePropertyRequest request(Long suburbId) {
 
@@ -564,5 +570,58 @@ class PropertyServiceTest {
                 .isInstanceOf(PropertyLocationMismatchException.class)
                 .hasMessageContaining("Suburb");
         verify(propertyRepository, never()).save(any());
+    }
+
+    // ---- delete ----
+
+    private PropertyEntity deletableProperty() {
+        PropertyEntity entity = new PropertyEntity();
+        entity.setId(PROPERTY_ID);
+        entity.setOwnerId(OWNER_ID);
+        entity.setTitle("Temp property");
+        return entity;
+    }
+
+    @Test
+    void deleteRemovesAPropertyThatHasNoRentalUnits() {
+        PropertyEntity entity = deletableProperty();
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.of(entity));
+        when(rentalUnitRepository.existsByPropertyId(PROPERTY_ID)).thenReturn(false);
+
+        service.deleteProperty(PROPERTY_ID);
+
+        verify(propertyRepository).delete(entity);
+    }
+
+    @Test
+    void deleteThrowsWhenThePropertyDoesNotExist() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deleteProperty(PROPERTY_ID))
+                .isInstanceOf(PropertyNotFoundException.class)
+                .hasMessageContaining(PROPERTY_ID.toString());
+        verify(propertyRepository, never()).delete(ArgumentMatchers.<PropertyEntity>any());
+    }
+
+    @Test
+    void deleteThrowsWhenThePropertyStillHasRentalUnits() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.of(deletableProperty()));
+        when(rentalUnitRepository.existsByPropertyId(PROPERTY_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteProperty(PROPERTY_ID))
+                .isInstanceOf(PropertyInUseException.class);
+        verify(propertyRepository, never()).delete(ArgumentMatchers.<PropertyEntity>any());
+    }
+
+    @Test
+    void deleteThrowsWhenAForeignKeyBlocksTheDelete() {
+        when(propertyRepository.findById(PROPERTY_ID)).thenReturn(Optional.of(deletableProperty()));
+        when(rentalUnitRepository.existsByPropertyId(PROPERTY_ID)).thenReturn(false);
+        doThrow(new DataIntegrityViolationException("fk_listing_reports_property"))
+                .when(propertyRepository).flush();
+
+        assertThatThrownBy(() -> service.deleteProperty(PROPERTY_ID))
+                .isInstanceOf(PropertyInUseException.class)
+                .hasMessageContaining(PROPERTY_ID.toString());
     }
 }
