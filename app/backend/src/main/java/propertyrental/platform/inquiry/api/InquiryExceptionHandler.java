@@ -13,6 +13,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import propertyrental.platform.inquiry.domain.InquiryStatusNotFoundException;
 import propertyrental.platform.inquiry.domain.InquiryStatusAlreadyExistsException;
 import propertyrental.platform.inquiry.domain.InquiryStatusInUseException;
+import propertyrental.platform.inquiry.domain.InquiryRentalUnitNotFoundException;
+import propertyrental.platform.inquiry.domain.InquirySenderInactiveException;
+import propertyrental.platform.inquiry.domain.InquirySenderNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = InquiryExceptionHandler.class)
 public class InquiryExceptionHandler {
@@ -65,6 +68,33 @@ public class InquiryExceptionHandler {
     public ProblemDetail handleInquiryStatusInUse(InquiryStatusInUseException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Inquiry status in use");
+
+        return problem;
+    }
+
+    // 404 (the rental unit in the URL doesn't exist)
+    @ExceptionHandler(InquiryRentalUnitNotFoundException.class)
+    public ProblemDetail handleInquiryRentalUnitNotFound(InquiryRentalUnitNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Rental unit not found");
+
+        return problem;
+    }
+
+    // 404 (the sender in the body doesn't exist)
+    @ExceptionHandler(InquirySenderNotFoundException.class)
+    public ProblemDetail handleInquirySenderNotFound(InquirySenderNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Sender not found");
+
+        return problem;
+    }
+
+    // 400 (the sender's account is deactivated)
+    @ExceptionHandler(InquirySenderInactiveException.class)
+    public ProblemDetail handleInquirySenderInactive(InquirySenderInactiveException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Sender is not active");
 
         return problem;
     }
