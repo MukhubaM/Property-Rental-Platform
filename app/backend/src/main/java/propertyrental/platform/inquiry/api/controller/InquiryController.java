@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import propertyrental.platform.inquiry.api.dto.request.CreateInquiryRequest;
 import propertyrental.platform.inquiry.api.dto.response.InquiryResponse;
@@ -33,5 +34,11 @@ public class InquiryController {
                                        CreateInquiryRequest request) {
 
         return inquiryService.sendInquiry(rentalUnitId, request);
+    }
+
+    @GetMapping("/inquiries/{id}")
+    public InquiryResponse getInquiry(@PathVariable("id") UUID id) {
+
+        return inquiryService.getInquiryById(id);
     }
 }

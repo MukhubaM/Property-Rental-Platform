@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import propertyrental.platform.inquiry.application.service.InquiryService;
 import propertyrental.platform.inquiry.domain.InquiryRentalUnitNotFoundException;
 import propertyrental.platform.inquiry.domain.InquirySenderInactiveException;
 import propertyrental.platform.inquiry.domain.InquirySenderNotFoundException;
+import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 
 @WebMvcTest(InquiryController.class)
 class InquiryControllerTest {
@@ -155,5 +157,34 @@ class InquiryControllerTest {
                         .content(body(SENDER_ID.toString(), "Hello")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Sender is not active"));
+    }
+
+    // ---- get by id ----
+    @Test
+    void getByIdReturns200WithTheInquiry() throws Exception {
+        when(inquiryService.getInquiryById(INQUIRY_ID)).thenReturn(response());
+
+        mockMvc.perform(get("/api/v1/inquiries/" + INQUIRY_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(INQUIRY_ID.toString()))
+                .andExpect(jsonPath("$.message").value("Is the room still available?"))
+                .andExpect(jsonPath("$.inquiryStatusId").value(1));
+    }
+
+    @Test
+    void getByIdReturns404WhenNotFound() throws Exception {
+        when(inquiryService.getInquiryById(INQUIRY_ID)).thenThrow(new InquiryNotFoundException(INQUIRY_ID));
+
+        mockMvc.perform(get("/api/v1/inquiries/" + INQUIRY_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Inquiry not found"));
+    }
+
+    @Test
+    void getByIdReturns400WhenTheIdIsNotAUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/inquiries/abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(inquiryService);
     }
 }

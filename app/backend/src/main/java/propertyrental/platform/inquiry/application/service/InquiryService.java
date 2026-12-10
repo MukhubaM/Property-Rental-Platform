@@ -20,6 +20,7 @@ import propertyrental.platform.inquiry.infrastructure.persistence.entity.Inquiry
 import propertyrental.platform.inquiry.infrastructure.persistence.repository.InquiryRepository;
 import propertyrental.platform.inquiry.infrastructure.persistence.repository.InquiryStatusRepository;
 import propertyrental.platform.listing.infrastructure.persistence.repository.RentalUnitRepository;
+import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 
 @Service
 @RequiredArgsConstructor
@@ -59,5 +60,14 @@ public class InquiryService {
                 inquiryMapper.toEntity(rentalUnitId, request.senderId(), statusId, request.message().trim()));
 
         return inquiryMapper.toResponse(saved);
+    }
+
+    // This returns the inquiry or fail with 404 if the id doesn't exist
+    @Transactional
+    public InquiryResponse getInquiryById(UUID id) {
+
+        return inquiryRepository.findById(id)
+                .map(inquiryMapper::toResponse)
+                .orElseThrow(() -> new InquiryNotFoundException(id));
     }
 }
