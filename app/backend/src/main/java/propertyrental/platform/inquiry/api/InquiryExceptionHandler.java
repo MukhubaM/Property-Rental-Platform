@@ -16,6 +16,7 @@ import propertyrental.platform.inquiry.domain.InquiryStatusInUseException;
 import propertyrental.platform.inquiry.domain.InquiryRentalUnitNotFoundException;
 import propertyrental.platform.inquiry.domain.InquirySenderInactiveException;
 import propertyrental.platform.inquiry.domain.InquirySenderNotFoundException;
+import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = InquiryExceptionHandler.class)
 public class InquiryExceptionHandler {
@@ -95,6 +96,15 @@ public class InquiryExceptionHandler {
     public ProblemDetail handleInquirySenderInactive(InquirySenderInactiveException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Sender is not active");
+
+        return problem;
+    }
+
+    // 404 (the requested inquiry id doesn't exist)
+    @ExceptionHandler(InquiryNotFoundException.class)
+    public ProblemDetail handleInquiryNotFound(InquiryNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Inquiry not found");
 
         return problem;
     }

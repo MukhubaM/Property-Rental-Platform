@@ -29,6 +29,7 @@ import propertyrental.platform.inquiry.infrastructure.persistence.entity.Inquiry
 import propertyrental.platform.inquiry.infrastructure.persistence.repository.InquiryRepository;
 import propertyrental.platform.inquiry.infrastructure.persistence.repository.InquiryStatusRepository;
 import propertyrental.platform.listing.infrastructure.persistence.repository.RentalUnitRepository;
+import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 
 class InquiryServiceTest {
 
@@ -140,5 +141,31 @@ class InquiryServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(INITIAL_STATUS_CODE);
         verify(inquiryRepository, never()).save(any());
+    }
+
+    // ---- get by id ----
+    @Test
+    void getByIdReturnsTheInquiry() {
+        InquiryEntity entity = new InquiryEntity();
+        entity.setId(INQUIRY_ID);
+        entity.setRentalUnitId(UNIT_ID);
+        entity.setSenderId(SENDER_ID);
+        entity.setInquiryStatusId(INITIAL_STATUS_ID);
+        entity.setMessage("Is the room still available?");
+        entity.setCreatedAt(NOW);
+        entity.setUpdatedAt(NOW);
+        when(inquiryRepository.findById(INQUIRY_ID)).thenReturn(Optional.of(entity));
+
+        assertThat(service.getInquiryById(INQUIRY_ID)).isEqualTo(new InquiryResponse(
+                INQUIRY_ID, UNIT_ID, SENDER_ID, INITIAL_STATUS_ID, "Is the room still available?", NOW, NOW));
+    }
+
+    @Test
+    void getByIdThrowsWhenNotFound() {
+        when(inquiryRepository.findById(INQUIRY_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getInquiryById(INQUIRY_ID))
+                .isInstanceOf(InquiryNotFoundException.class)
+                .hasMessageContaining(INQUIRY_ID.toString());
     }
 }
