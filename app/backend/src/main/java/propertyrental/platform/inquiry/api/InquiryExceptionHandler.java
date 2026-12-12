@@ -17,6 +17,7 @@ import propertyrental.platform.inquiry.domain.InquiryRentalUnitNotFoundException
 import propertyrental.platform.inquiry.domain.InquirySenderInactiveException;
 import propertyrental.platform.inquiry.domain.InquirySenderNotFoundException;
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
+import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
 
 @RestControllerAdvice(basePackageClasses = InquiryExceptionHandler.class)
 public class InquiryExceptionHandler {
@@ -105,6 +106,15 @@ public class InquiryExceptionHandler {
     public ProblemDetail handleInquiryNotFound(InquiryNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Inquiry not found");
+
+        return problem;
+    }
+
+    // 400 (the page or size parameter is out of range)
+    @ExceptionHandler(InvalidInquiryPageRequestException.class)
+    public ProblemDetail handleInvalidInquiryPageRequest(InvalidInquiryPageRequestException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Invalid paging parameters");
 
         return problem;
     }

@@ -3,6 +3,7 @@ package propertyrental.platform.inquiry.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,9 +12,15 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import propertyrental.platform.identity.infrastructure.persistence.entity.UserEntity;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
@@ -30,6 +37,8 @@ import propertyrental.platform.inquiry.infrastructure.persistence.repository.Inq
 import propertyrental.platform.inquiry.infrastructure.persistence.repository.InquiryStatusRepository;
 import propertyrental.platform.listing.infrastructure.persistence.repository.RentalUnitRepository;
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
+import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 class InquiryServiceTest {
 
@@ -167,5 +176,114 @@ class InquiryServiceTest {
         assertThatThrownBy(() -> service.getInquiryById(INQUIRY_ID))
                 .isInstanceOf(InquiryNotFoundException.class)
                 .hasMessageContaining(INQUIRY_ID.toString());
+    }
+
+    // ---- list ----
+    private InquiryEntity listedInquiry() {
+        InquiryEntity entity = new InquiryEntity();
+        entity.setId(INQUIRY_ID);
+        entity.setRentalUnitId(UNIT_ID);
+        entity.setSenderId(SENDER_ID);
+        entity.setInquiryStatusId(INITIAL_STATUS_ID);
+        entity.setMessage("Is the room still available?");
+        entity.setCreatedAt(NOW);
+        entity.setUpdatedAt(NOW);
+
+        return entity;
+    }
+
+    @Test
+    void listForRentalUnitReturnsAPageNewestFirst() {
+        when(rentalUnitRepository.existsById(UNIT_ID)).thenReturn(true);
+        when(inquiryRepository.findByRentalUnitId(eq(UNIT_ID), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(listedInquiry()), PageRequest.of(0, 20), 1));
+
+        PageResponse<InquiryResponse> page = service.getInquiriesForRentalUnit(UNIT_ID, 0, 20);
+
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).id()).isEqualTo(INQUIRY_ID);
+        assertThat(page.page()).isEqualTo(0);
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.totalElements()).isEqualTo(1L);
+        assertThat(page.totalPages()).isEqualTo(1);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(inquiryRepository).findByRentalUnitId(eq(UNIT_ID), captor.capture());
+        assertThat(captor.getValue().getSort().getOrderFor("createdAt").getDirection())
+                .isEqualTo(Sort.Direction.DESC);
+        assertThat(captor.getValue().getSort().getOrderFor("id")).isNotNull();
+    }
+
+    @Test
+    void listForRentalUnitReturnsAnEmptyPageWhenThereAreNoInquiries() {
+        when(rentalUnitRepository.existsById(UNIT_ID)).thenReturn(true);
+        when(inquiryRepository.findByRentalUnitId(eq(UNIT_ID), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        PageResponse<InquiryResponse> page = service.getInquiriesForRentalUnit(UNIT_ID, 0, 20);
+
+        assertThat(page.content()).isEmpty();
+        assertThat(page.totalElements()).isEqualTo(0L);
+    }
+
+    @Test
+    void listForRentalUnitThrowsWhenTheUnitDoesNotExist() {
+        when(rentalUnitRepository.existsById(UNIT_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getInquiriesForRentalUnit(UNIT_ID, 0, 20))
+                .isInstanceOf(InquiryRentalUnitNotFoundException.class);
+        verify(inquiryRepository, never()).findByRentalUnitId(any(), any());
+    }
+
+    @Test
+    void listForSenderReturnsAPageNewestFirst() {
+        when(userRepository.existsById(SENDER_ID)).thenReturn(true);
+        when(inquiryRepository.findBySenderId(eq(SENDER_ID), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(listedInquiry()), PageRequest.of(0, 20), 1));
+
+        PageResponse<InquiryResponse> page = service.getInquiriesForSender(SENDER_ID, 0, 20);
+
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).senderId()).isEqualTo(SENDER_ID);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(inquiryRepository).findBySenderId(eq(SENDER_ID), captor.capture());
+        assertThat(captor.getValue().getSort().getOrderFor("createdAt").getDirection())
+                .isEqualTo(Sort.Direction.DESC);
+    }
+
+    @Test
+    void listForSenderThrowsWhenTheUserDoesNotExist() {
+        when(userRepository.existsById(SENDER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getInquiriesForSender(SENDER_ID, 0, 20))
+                .isInstanceOf(InquirySenderNotFoundException.class);
+        verify(inquiryRepository, never()).findBySenderId(any(), any());
+    }
+
+    @Test
+    void listRejectsANegativePageBeforeAnyLookup() {
+        assertThatThrownBy(() -> service.getInquiriesForRentalUnit(UNIT_ID, -1, 20))
+                .isInstanceOf(InvalidInquiryPageRequestException.class);
+        verify(rentalUnitRepository, never()).existsById(any());
+    }
+
+    @Test
+    void listRejectsASizeOfZero() {
+        assertThatThrownBy(() -> service.getInquiriesForRentalUnit(UNIT_ID, 0, 0))
+                .isInstanceOf(InvalidInquiryPageRequestException.class);
+    }
+
+    @Test
+    void listRejectsASizeAboveTheMaximum() {
+        assertThatThrownBy(() -> service.getInquiriesForRentalUnit(UNIT_ID, 0, 101))
+                .isInstanceOf(InvalidInquiryPageRequestException.class);
+    }
+
+    @Test
+    void listForSenderRejectsInvalidPaging() {
+        assertThatThrownBy(() -> service.getInquiriesForSender(SENDER_ID, 0, 101))
+                .isInstanceOf(InvalidInquiryPageRequestException.class);
+        verify(userRepository, never()).existsById(any());
     }
 }
