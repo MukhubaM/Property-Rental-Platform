@@ -6,6 +6,9 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import propertyrental.platform.identity.infrastructure.persistence.entity.UserEntity;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
@@ -21,6 +24,8 @@ import propertyrental.platform.inquiry.infrastructure.persistence.repository.Inq
 import propertyrental.platform.inquiry.infrastructure.persistence.repository.InquiryStatusRepository;
 import propertyrental.platform.listing.infrastructure.persistence.repository.RentalUnitRepository;
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
+import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +33,7 @@ public class InquiryService {
 
     // The seeded status every new inquiry starts
     private static final String INITIAL_STATUS_CODE = "NEW";
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final InquiryRepository inquiryRepository;
     private final RentalUnitRepository rentalUnitRepository;
@@ -69,5 +75,42 @@ public class InquiryService {
         return inquiryRepository.findById(id)
                 .map(inquiryMapper::toResponse)
                 .orElseThrow(() -> new InquiryNotFoundException(id));
+    }
+
+    // The inquiries received for a rental unit, newest first
+    @Transactional(readOnly = true)
+    public PageResponse<InquiryResponse> getInquiriesForRentalUnit(UUID rentalUnitId, int page, int size) {
+        // Validate the paging first (400), then the unit (404)
+        Pageable pageable = pageable(page, size);
+        if (!rentalUnitRepository.existsById(rentalUnitId)) {
+            throw new InquiryRentalUnitNotFoundException(rentalUnitId);
+        }
+
+        return PageResponse.from(
+                inquiryRepository.findByRentalUnitId(rentalUnitId, pageable).map(inquiryMapper::toResponse));
+    }
+
+    // The inquiries a user has sent (newest first)
+    @Transactional
+    public PageResponse<InquiryResponse> getInquiriesForSender(UUID senderId, int page, int size) {
+        Pageable pageable = pageable(page, size);
+        if (!userRepository.existsById(senderId)) {
+            throw new InquirySenderNotFoundException(senderId);
+        }
+
+        return PageResponse.from(
+                inquiryRepository.findBySenderId(senderId, pageable).map(inquiryMapper::toResponse));
+    }
+
+    // This validates the paging parameters (Newest first, with the id as a tie-breaker so paging is stable)
+    private Pageable pageable(int page, int size) {
+        if (page < 0) {
+            throw new InvalidInquiryPageRequestException("page must be zero or more");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidInquiryPageRequestException("size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+
+        return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
     }
 }

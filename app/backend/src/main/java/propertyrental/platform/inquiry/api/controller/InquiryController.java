@@ -14,10 +14,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import propertyrental.platform.inquiry.api.dto.request.CreateInquiryRequest;
 import propertyrental.platform.inquiry.api.dto.response.InquiryResponse;
 import propertyrental.platform.inquiry.application.service.InquiryService;
+import propertyrental.platform.shared.PageResponse;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -40,5 +42,23 @@ public class InquiryController {
     public InquiryResponse getInquiry(@PathVariable("id") UUID id) {
 
         return inquiryService.getInquiryById(id);
+    }
+
+    @GetMapping("/rental-units/{rentalUnitId}/inquiries")
+    public PageResponse<InquiryResponse> getInquiriesForRentalUnit(
+            @PathVariable("rentalUnitId") UUID rentalUnitId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+
+        return inquiryService.getInquiriesForRentalUnit(rentalUnitId, page, size);
+    }
+
+    @GetMapping("/users/{senderId}/inquiries")
+    public PageResponse<InquiryResponse> getInquiriesForSender(
+            @PathVariable("senderId") UUID senderId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+
+        return inquiryService.getInquiriesForSender(senderId, page, size);
     }
 }
