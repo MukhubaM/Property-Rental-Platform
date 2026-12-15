@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -34,6 +35,8 @@ import propertyrental.platform.inquiry.domain.InquirySenderNotFoundException;
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.inquiry.api.dto.request.ChangeInquiryStatusRequest;
+import propertyrental.platform.inquiry.domain.InquiryStatusNotFoundException;
 
 @WebMvcTest(InquiryController.class)
 class InquiryControllerTest {
@@ -305,5 +308,77 @@ class InquiryControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(inquiryService);
+    }
+
+    // ---- change status ----
+    private static final String STATUS_URL = "/api/v1/inquiries/" + INQUIRY_ID + "/status";
+
+    @Test
+    void changeStatusReturns200WithTheUpdatedInquiry() throws Exception {
+        when(inquiryService.changeStatus(eq(INQUIRY_ID), any(ChangeInquiryStatusRequest.class)))
+                .thenReturn(new InquiryResponse(INQUIRY_ID, UNIT_ID, SENDER_ID, 2L, "Is the room still available?",
+                        Instant.parse("2026-11-27T08:00:00Z"), Instant.parse("2026-11-27T09:00:00Z")));
+
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inquiryStatusId\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(INQUIRY_ID.toString()))
+                .andExpect(jsonPath("$.inquiryStatusId").value(2));
+    }
+
+    @Test
+    void changeStatusReturns400WhenTheStatusIdIsMissing() throws Exception {
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.inquiryStatusId").exists());
+
+        verifyNoInteractions(inquiryService);
+    }
+
+    @Test
+    void changeStatusReturns400WhenTheStatusIdIsNotANumber() throws Exception {
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inquiryStatusId\":\"abc\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(inquiryService);
+    }
+
+    @Test
+    void changeStatusReturns400WhenTheInquiryIdIsNotAUuid() throws Exception {
+        mockMvc.perform(patch("/api/v1/inquiries/abc/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inquiryStatusId\":2}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(inquiryService);
+    }
+
+    @Test
+    void changeStatusReturns404WhenTheInquiryDoesNotExist() throws Exception {
+        when(inquiryService.changeStatus(eq(INQUIRY_ID), any(ChangeInquiryStatusRequest.class)))
+                .thenThrow(new InquiryNotFoundException(INQUIRY_ID));
+
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inquiryStatusId\":2}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Inquiry not found"));
+    }
+
+    @Test
+    void changeStatusReturns404WhenTheStatusDoesNotExist() throws Exception {
+        when(inquiryService.changeStatus(eq(INQUIRY_ID), any(ChangeInquiryStatusRequest.class)))
+                .thenThrow(new InquiryStatusNotFoundException(99999L));
+
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inquiryStatusId\":99999}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Inquiry status not found"));
     }
 }

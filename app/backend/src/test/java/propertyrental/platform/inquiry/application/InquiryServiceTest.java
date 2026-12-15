@@ -2,12 +2,14 @@ package propertyrental.platform.inquiry.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -39,6 +41,8 @@ import propertyrental.platform.listing.infrastructure.persistence.repository.Ren
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.inquiry.api.dto.request.ChangeInquiryStatusRequest;
+import propertyrental.platform.inquiry.domain.InquiryStatusNotFoundException;
 
 class InquiryServiceTest {
 
@@ -285,5 +289,70 @@ class InquiryServiceTest {
         assertThatThrownBy(() -> service.getInquiriesForSender(SENDER_ID, 0, 101))
                 .isInstanceOf(InvalidInquiryPageRequestException.class);
         verify(userRepository, never()).existsById(any());
+    }
+
+    // ---- change status ----
+    private InquiryEntity storedInquiry() {
+        InquiryEntity entity = new InquiryEntity();
+        entity.setId(INQUIRY_ID);
+        entity.setRentalUnitId(UNIT_ID);
+        entity.setSenderId(SENDER_ID);
+        entity.setInquiryStatusId(INITIAL_STATUS_ID);
+        entity.setMessage("Is the room still available?");
+        entity.setCreatedAt(NOW);
+        entity.setUpdatedAt(NOW);
+
+        return entity;
+    }
+
+    @Test
+    void changeStatusSavesTheNewStatus() {
+        InquiryEntity entity = storedInquiry();
+        when(inquiryRepository.findById(INQUIRY_ID)).thenReturn(Optional.of(entity));
+        when(inquiryStatusRepository.existsById(2L)).thenReturn(true);
+        when(inquiryRepository.save(entity)).thenReturn(entity);
+
+        InquiryResponse response = service.changeStatus(INQUIRY_ID, new ChangeInquiryStatusRequest(2L));
+
+        assertThat(response.inquiryStatusId()).isEqualTo(2L);
+        assertThat(response.id()).isEqualTo(INQUIRY_ID);
+        assertThat(response.rentalUnitId()).isEqualTo(UNIT_ID);
+        assertThat(response.senderId()).isEqualTo(SENDER_ID);
+        assertThat(response.message()).isEqualTo("Is the room still available?");
+        verify(inquiryRepository).save(entity);
+    }
+
+    @Test
+    void changeStatusToTheCurrentStatusStillSucceeds() {
+        InquiryEntity entity = storedInquiry();
+        when(inquiryRepository.findById(INQUIRY_ID)).thenReturn(Optional.of(entity));
+        when(inquiryStatusRepository.existsById(INITIAL_STATUS_ID)).thenReturn(true);
+        when(inquiryRepository.save(entity)).thenReturn(entity);
+
+        InquiryResponse response = service.changeStatus(INQUIRY_ID, new ChangeInquiryStatusRequest(INITIAL_STATUS_ID));
+
+        assertThat(response.inquiryStatusId()).isEqualTo(INITIAL_STATUS_ID);
+    }
+
+    @Test
+    void changeStatusThrowsWhenTheInquiryDoesNotExist() {
+        when(inquiryRepository.findById(INQUIRY_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.changeStatus(INQUIRY_ID, new ChangeInquiryStatusRequest(2L)))
+                .isInstanceOf(InquiryNotFoundException.class)
+                .hasMessageContaining(INQUIRY_ID.toString());
+        verifyNoInteractions(inquiryStatusRepository);
+        verify(inquiryRepository, never()).save(any());
+    }
+
+    @Test
+    void changeStatusThrowsWhenTheStatusDoesNotExist() {
+        when(inquiryRepository.findById(INQUIRY_ID)).thenReturn(Optional.of(storedInquiry()));
+        when(inquiryStatusRepository.existsById(99999L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.changeStatus(INQUIRY_ID, new ChangeInquiryStatusRequest(99999L)))
+                .isInstanceOf(InquiryStatusNotFoundException.class)
+                .hasMessageContaining("99999");
+        verify(inquiryRepository, never()).save(any());
     }
 }

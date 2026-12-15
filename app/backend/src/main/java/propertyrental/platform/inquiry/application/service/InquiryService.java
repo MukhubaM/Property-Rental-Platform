@@ -26,6 +26,8 @@ import propertyrental.platform.listing.infrastructure.persistence.repository.Ren
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.inquiry.api.dto.request.ChangeInquiryStatusRequest;
+import propertyrental.platform.inquiry.domain.InquiryStatusNotFoundException;
 
 @Service
 @RequiredArgsConstructor
@@ -112,5 +114,23 @@ public class InquiryService {
         }
 
         return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
+    }
+
+    @Transactional
+    public InquiryResponse changeStatus(UUID id, ChangeInquiryStatusRequest request) {
+
+        // 404 if the inquiry doesn't exist
+        InquiryEntity inquiry = inquiryRepository.findById(id)
+                .orElseThrow(() -> new InquiryNotFoundException(id));
+
+        // 404 if the status doesn't exist
+        if (!inquiryStatusRepository.existsById(request.inquiryStatusId())) {
+            throw new InquiryStatusNotFoundException(request.inquiryStatusId());
+        }
+
+        // Setting the current value again is also fine (idempotent)
+        inquiry.setInquiryStatusId(request.inquiryStatusId());
+
+        return inquiryMapper.toResponse(inquiryRepository.save(inquiry));
     }
 }
