@@ -15,11 +15,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PatchMapping;
 
 import propertyrental.platform.inquiry.api.dto.request.CreateInquiryRequest;
 import propertyrental.platform.inquiry.api.dto.response.InquiryResponse;
 import propertyrental.platform.inquiry.application.service.InquiryService;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.inquiry.api.dto.request.ChangeInquiryStatusRequest;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -60,5 +62,14 @@ public class InquiryController {
             @RequestParam(name = "size", defaultValue = "20") int size) {
 
         return inquiryService.getInquiriesForSender(senderId, page, size);
+    }
+
+    @PatchMapping("/inquiries/{id}/status")
+    public InquiryResponse changeInquiryStatus(@PathVariable("id")
+                                               UUID id,
+                                               @Valid @RequestBody
+                                               ChangeInquiryStatusRequest request) {
+
+        return inquiryService.changeStatus(id, request);
     }
 }
