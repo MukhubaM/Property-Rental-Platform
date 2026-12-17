@@ -38,6 +38,10 @@ import propertyrental.platform.listing.domain.PropertyFacilityAlreadyExistsExcep
 import propertyrental.platform.listing.domain.PropertyFacilityDuplicateIdsException;
 import propertyrental.platform.listing.domain.PropertyFacilityNotAttachedException;
 import propertyrental.platform.listing.domain.PropertyFacilityPropertyNotFoundException;
+import propertyrental.platform.listing.domain.UnitFacilityAlreadyExistsException;
+import propertyrental.platform.listing.domain.UnitFacilityDuplicateIdsException;
+import propertyrental.platform.listing.domain.UnitFacilityNotAttachedException;
+import propertyrental.platform.listing.domain.UnitFacilityRentalUnitNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
@@ -315,6 +319,42 @@ public class ListingExceptionHandler {
     // 400 (the list of facility ids contains the same id twice)
     @ExceptionHandler(PropertyFacilityDuplicateIdsException.class)
     public ProblemDetail handlePropertyFacilityDuplicateIds(PropertyFacilityDuplicateIdsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Duplicate facility ids");
+
+        return problem;
+    }
+
+    // 404 (the rental unit in the URL doesn't exist)
+    @ExceptionHandler(UnitFacilityRentalUnitNotFoundException.class)
+    public ProblemDetail handleUnitFacilityRentalUnitNotFound(UnitFacilityRentalUnitNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Rental unit not found");
+
+        return problem;
+    }
+
+    // 409 (the rental unit already has this facility)
+    @ExceptionHandler(UnitFacilityAlreadyExistsException.class)
+    public ProblemDetail handleUnitFacilityAlreadyExists(UnitFacilityAlreadyExistsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Facility already attached");
+
+        return problem;
+    }
+
+    // 404 (the facility is not attached to the rental unit)
+    @ExceptionHandler(UnitFacilityNotAttachedException.class)
+    public ProblemDetail handleUnitFacilityNotAttached(UnitFacilityNotAttachedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Facility not attached");
+
+        return problem;
+    }
+
+    // 400 (the list of facility ids contains the same id twice)
+    @ExceptionHandler(UnitFacilityDuplicateIdsException.class)
+    public ProblemDetail handleUnitFacilityDuplicateIds(UnitFacilityDuplicateIdsException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Duplicate facility ids");
 
