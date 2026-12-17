@@ -34,6 +34,10 @@ import propertyrental.platform.listing.domain.RentalUnitReferenceNotFoundExcepti
 import propertyrental.platform.listing.domain.PropertyNotFoundException;
 import propertyrental.platform.listing.domain.InvalidPropertyPageRequestException;
 import propertyrental.platform.listing.domain.PropertyInUseException;
+import propertyrental.platform.listing.domain.PropertyFacilityAlreadyExistsException;
+import propertyrental.platform.listing.domain.PropertyFacilityDuplicateIdsException;
+import propertyrental.platform.listing.domain.PropertyFacilityNotAttachedException;
+import propertyrental.platform.listing.domain.PropertyFacilityPropertyNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = ListingExceptionHandler.class)
 public class ListingExceptionHandler {
@@ -277,6 +281,42 @@ public class ListingExceptionHandler {
     public ProblemDetail handlePropertyInUse(PropertyInUseException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Property in use");
+
+        return problem;
+    }
+
+    // 404 (the property in the URL doesn't exist)
+    @ExceptionHandler(PropertyFacilityPropertyNotFoundException.class)
+    public ProblemDetail handlePropertyFacilityPropertyNotFound(PropertyFacilityPropertyNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Property not found");
+
+        return problem;
+    }
+
+    // 409 (the property already has this facility)
+    @ExceptionHandler(PropertyFacilityAlreadyExistsException.class)
+    public ProblemDetail handlePropertyFacilityAlreadyExists(PropertyFacilityAlreadyExistsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Facility already attached");
+
+        return problem;
+    }
+
+    // 404 (the facility is not attached to the property)
+    @ExceptionHandler(PropertyFacilityNotAttachedException.class)
+    public ProblemDetail handlePropertyFacilityNotAttached(PropertyFacilityNotAttachedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Facility not attached");
+
+        return problem;
+    }
+
+    // 400 (the list of facility ids contains the same id twice)
+    @ExceptionHandler(PropertyFacilityDuplicateIdsException.class)
+    public ProblemDetail handlePropertyFacilityDuplicateIds(PropertyFacilityDuplicateIdsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Duplicate facility ids");
 
         return problem;
     }
