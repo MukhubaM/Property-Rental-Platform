@@ -37,7 +37,7 @@ public class PropertyFacilityService {
     private final FacilityMapper facilityMapper;
 
     // The facilities of a property, sorted by name (an empty list if there are none)
-    @Transactional(readOnly = true)
+    @Transactional
     public List<FacilityResponse> getFacilities(UUID propertyId) {
         requireProperty(propertyId);
         List<Long> facilityIds = propertyFacilityRepository.findByIdPropertyId(propertyId).stream()
