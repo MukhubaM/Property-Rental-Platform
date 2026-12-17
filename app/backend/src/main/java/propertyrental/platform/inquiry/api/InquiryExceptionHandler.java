@@ -18,6 +18,10 @@ import propertyrental.platform.inquiry.domain.InquirySenderInactiveException;
 import propertyrental.platform.inquiry.domain.InquirySenderNotFoundException;
 import propertyrental.platform.inquiry.domain.InquiryNotFoundException;
 import propertyrental.platform.inquiry.domain.InvalidInquiryPageRequestException;
+import propertyrental.platform.inquiry.domain.FavouriteAlreadyExistsException;
+import propertyrental.platform.inquiry.domain.FavouriteNotFoundException;
+import propertyrental.platform.inquiry.domain.FavouriteRentalUnitNotFoundException;
+import propertyrental.platform.inquiry.domain.FavouriteUserNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = InquiryExceptionHandler.class)
 public class InquiryExceptionHandler {
@@ -44,7 +48,7 @@ public class InquiryExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.CONFLICT, "A record with this code or name already exists");
+                HttpStatus.CONFLICT, "A record with the same unique value already exists");
         problem.setTitle("Duplicate record");
 
         return problem;
@@ -115,6 +119,42 @@ public class InquiryExceptionHandler {
     public ProblemDetail handleInvalidInquiryPageRequest(InvalidInquiryPageRequestException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Invalid paging parameters");
+
+        return problem;
+    }
+
+    // 404 (the user in the URL doesn't exist)
+    @ExceptionHandler(FavouriteUserNotFoundException.class)
+    public ProblemDetail handleFavouriteUserNotFound(FavouriteUserNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("User not found");
+
+        return problem;
+    }
+
+    // 404 (the rental unit in the body doesn't exist)
+    @ExceptionHandler(FavouriteRentalUnitNotFoundException.class)
+    public ProblemDetail handleFavouriteRentalUnitNotFound(FavouriteRentalUnitNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Rental unit not found");
+
+        return problem;
+    }
+
+    // 409 (the rental unit is already one of the user's favourites)
+    @ExceptionHandler(FavouriteAlreadyExistsException.class)
+    public ProblemDetail handleFavouriteAlreadyExists(FavouriteAlreadyExistsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Already a favourite");
+
+        return problem;
+    }
+
+    // 404 (the rental unit is not one of the user's favourites)
+    @ExceptionHandler(FavouriteNotFoundException.class)
+    public ProblemDetail handleFavouriteNotFound(FavouriteNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Favourite not found");
 
         return problem;
     }
