@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -29,6 +30,7 @@ import propertyrental.platform.moderation.domain.ReportReasonNotFoundException;
 import propertyrental.platform.moderation.domain.ReportRentalUnitNotFoundException;
 import propertyrental.platform.moderation.domain.ReportReporterInactiveException;
 import propertyrental.platform.moderation.domain.ReportReporterNotFoundException;
+import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 
 @WebMvcTest(ListingReportController.class)
 class ListingReportControllerTest {
@@ -202,5 +204,36 @@ class ListingReportControllerTest {
                         .content(propertyBody("Looks like a scam")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Report reason not found"));
+    }
+
+    // ---- get by id ----
+    @Test
+    void getByIdReturns200WithTheReport() throws Exception {
+        when(listingReportService.getReportById(REPORT_ID)).thenReturn(response());
+
+        mockMvc.perform(get(URL + "/" + REPORT_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(REPORT_ID.toString()))
+                .andExpect(jsonPath("$.reporterId").value(REPORTER_ID.toString()))
+                .andExpect(jsonPath("$.propertyId").value(PROPERTY_ID.toString()))
+                .andExpect(jsonPath("$.description").value("Looks like a scam"))
+                .andExpect(jsonPath("$.reportStatusId").value(1));
+    }
+
+    @Test
+    void getByIdReturns404WhenNotFound() throws Exception {
+        when(listingReportService.getReportById(REPORT_ID)).thenThrow(new ListingReportNotFoundException(REPORT_ID));
+
+        mockMvc.perform(get(URL + "/" + REPORT_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Listing report not found"));
+    }
+
+    @Test
+    void getByIdReturns400WhenTheIdIsNotAUuid() throws Exception {
+        mockMvc.perform(get(URL + "/abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
     }
 }
