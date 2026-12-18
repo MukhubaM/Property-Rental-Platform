@@ -1,0 +1,206 @@
+package propertyrental.platform.moderation.api;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import propertyrental.platform.moderation.api.controller.ListingReportController;
+import propertyrental.platform.moderation.api.dto.request.CreateListingReportRequest;
+import propertyrental.platform.moderation.api.dto.response.ListingReportResponse;
+import propertyrental.platform.moderation.application.service.ListingReportService;
+import propertyrental.platform.moderation.domain.InvalidReportTargetException;
+import propertyrental.platform.moderation.domain.ReportPropertyNotFoundException;
+import propertyrental.platform.moderation.domain.ReportReasonNotFoundException;
+import propertyrental.platform.moderation.domain.ReportRentalUnitNotFoundException;
+import propertyrental.platform.moderation.domain.ReportReporterInactiveException;
+import propertyrental.platform.moderation.domain.ReportReporterNotFoundException;
+
+@WebMvcTest(ListingReportController.class)
+class ListingReportControllerTest {
+
+    private static final UUID REPORTER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID PROPERTY_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID UNIT_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    private static final UUID REPORT_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private static final String URL = "/api/v1/listing-reports";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private ListingReportService listingReportService;
+
+    private static String propertyBody(String description) {
+
+        return """
+                {"reporterId":"%s","propertyId":"%s","reasonId":2,"description":"%s"}
+                """.formatted(REPORTER_ID, PROPERTY_ID, description);
+    }
+
+    private ListingReportResponse response() {
+
+        return new ListingReportResponse(REPORT_ID, REPORTER_ID, PROPERTY_ID, null, 2L, 1L,
+                "Looks like a scam", Instant.parse("2026-11-27T08:00:00Z"), Instant.parse("2026-11-27T08:00:00Z"));
+    }
+
+    @Test
+    void reportReturns201WithTheCreatedReport() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class))).thenReturn(response());
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(REPORT_ID.toString()))
+                .andExpect(jsonPath("$.reporterId").value(REPORTER_ID.toString()))
+                .andExpect(jsonPath("$.propertyId").value(PROPERTY_ID.toString()))
+                .andExpect(jsonPath("$.rentalUnitId").doesNotExist())
+                .andExpect(jsonPath("$.reportStatusId").value(1));
+    }
+
+    @Test
+    void reportReturns400WhenTheDescriptionIsBlank() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.description").exists());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void reportReturns400WhenTheDescriptionIsTooLong() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("A".repeat(2001))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.description").exists());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void reportReturns400WhenTheReporterIdIsMissing() throws Exception {
+        String body = "{\"propertyId\":\"" + PROPERTY_ID + "\",\"reasonId\":2,\"description\":\"x\"}";
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.reporterId").exists());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void reportReturns400WhenTheReasonIdIsMissing() throws Exception {
+        String body = "{\"reporterId\":\"" + REPORTER_ID + "\",\"propertyId\":\"" + PROPERTY_ID
+                + "\",\"description\":\"x\"}";
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.reasonId").exists());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void reportReturns400WhenTheReporterIdIsNotAUuid() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("x").replace(REPORTER_ID.toString(), "abc")))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void reportReturns400WhenTheTargetIsInvalid() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class)))
+                .thenThrow(new InvalidReportTargetException("Exactly one of propertyId and rentalUnitId must be given"));
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid report target"));
+    }
+
+    @Test
+    void reportReturns400WhenTheReporterIsNotActive() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class)))
+                .thenThrow(new ReportReporterInactiveException(REPORTER_ID));
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Reporter is not active"));
+    }
+
+    @Test
+    void reportReturns404WhenTheReporterDoesNotExist() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class)))
+                .thenThrow(new ReportReporterNotFoundException(REPORTER_ID));
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Reporter not found"));
+    }
+
+    @Test
+    void reportReturns404WhenThePropertyDoesNotExist() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class)))
+                .thenThrow(new ReportPropertyNotFoundException(PROPERTY_ID));
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Property not found"));
+    }
+
+    @Test
+    void reportReturns404WhenTheRentalUnitDoesNotExist() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class)))
+                .thenThrow(new ReportRentalUnitNotFoundException(UNIT_ID));
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Rental unit not found"));
+    }
+
+    @Test
+    void reportReturns404WhenTheReasonDoesNotExist() throws Exception {
+        when(listingReportService.reportListing(any(CreateListingReportRequest.class)))
+                .thenThrow(new ReportReasonNotFoundException(2L));
+
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(propertyBody("Looks like a scam")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Report reason not found"));
+    }
+}
