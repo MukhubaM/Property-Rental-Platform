@@ -14,10 +14,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import propertyrental.platform.moderation.api.dto.request.CreateListingReportRequest;
 import propertyrental.platform.moderation.api.dto.response.ListingReportResponse;
 import propertyrental.platform.moderation.application.service.ListingReportService;
+import propertyrental.platform.shared.PageResponse;
 
 @RestController
 @RequestMapping("/api/v1/listing-reports")
@@ -37,5 +39,19 @@ public class ListingReportController {
     public ListingReportResponse getReport(@PathVariable("id") UUID id) {
 
         return listingReportService.getReportById(id);
+    }
+
+    @GetMapping
+    public PageResponse<ListingReportResponse> getReports(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "reportStatusId", required = false) Long reportStatusId,
+            @RequestParam(name = "reasonId", required = false) Long reasonId,
+            @RequestParam(name = "propertyId", required = false) UUID propertyId,
+            @RequestParam(name = "rentalUnitId", required = false) UUID rentalUnitId,
+            @RequestParam(name = "reporterId", required = false) UUID reporterId) {
+
+        return listingReportService.getReports(page, size, reportStatusId, reasonId,
+                propertyId, rentalUnitId, reporterId);
     }
 }

@@ -22,6 +22,8 @@ import propertyrental.platform.moderation.domain.ReportRentalUnitNotFoundExcepti
 import propertyrental.platform.moderation.domain.ReportReporterInactiveException;
 import propertyrental.platform.moderation.domain.ReportReporterNotFoundException;
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
+import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
+
 @RestControllerAdvice(basePackageClasses = ModerationExceptionHandler.class)
 public class ModerationExceptionHandler {
 
@@ -154,6 +156,15 @@ public class ModerationExceptionHandler {
     public ProblemDetail handleListingReportNotFound(ListingReportNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Listing report not found");
+
+        return problem;
+    }
+
+    // 400 (the page or size parameter is out of range)
+    @ExceptionHandler(InvalidReportPageRequestException.class)
+    public ProblemDetail handleInvalidReportPageRequest(InvalidReportPageRequestException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Invalid paging parameters");
 
         return problem;
     }

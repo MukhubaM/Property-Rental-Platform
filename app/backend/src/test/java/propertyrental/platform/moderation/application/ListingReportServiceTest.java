@@ -4,18 +4,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import propertyrental.platform.identity.infrastructure.persistence.entity.UserEntity;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
@@ -37,6 +50,8 @@ import propertyrental.platform.moderation.infrastructure.persistence.repository.
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportReasonRepository;
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportStatusRepository;
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
+import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 class ListingReportServiceTest {
 
@@ -252,5 +267,134 @@ class ListingReportServiceTest {
         assertThatThrownBy(() -> service.getReportById(REPORT_ID))
                 .isInstanceOf(ListingReportNotFoundException.class)
                 .hasMessageContaining(REPORT_ID.toString());
+    }
+
+    // ---- list (shared fixtures) ----
+    @SuppressWarnings("unchecked")
+    private final Root<ListingReportEntity> root = mock(Root.class);
+    private final CriteriaQuery<?> criteriaQuery = mock(CriteriaQuery.class);
+    private final CriteriaBuilder criteriaBuilder = mock(CriteriaBuilder.class);
+    private final Map<String, Path<Object>> paths = new HashMap<>();
+
+    // This stand-ins for the JPA criteria objects so that the filters can be checked without a database
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void prepareCriteria() {
+        for (String name : List.of("reportStatusId", "reasonId", "propertyId", "rentalUnitId", "reporterId")) {
+            Path<Object> path = mock(Path.class);
+            paths.put(name, path);
+            doReturn(path).when(root).get(name);
+        }
+        when(criteriaBuilder.equal(any(Expression.class), any(Object.class))).thenReturn(mock(Predicate.class));
+    }
+
+    private ListingReportEntity listedReport() {
+        ListingReportEntity entity = new ListingReportEntity();
+        entity.setId(REPORT_ID);
+        entity.setReporterId(REPORTER_ID);
+        entity.setPropertyId(PROPERTY_ID);
+        entity.setReasonId(REASON_ID);
+        entity.setReportStatusId(OPEN_STATUS_ID);
+        entity.setDescription("Looks like a scam");
+        entity.setCreatedAt(NOW);
+        entity.setUpdatedAt(NOW);
+
+        return entity;
+    }
+
+    private void repositoryReturnsOneReport() {
+        when(listingReportRepository.findAll(ArgumentMatchers.<Specification<ListingReportEntity>>any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(listedReport()), PageRequest.of(0, 20), 1));
+    }
+
+    // This runs the specification that the service passed to the repository against the stand-in criteria objects
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void applyCapturedSpecification() {
+        ArgumentCaptor<Specification> captor = ArgumentCaptor.forClass(Specification.class);
+        verify(listingReportRepository).findAll(captor.capture(), any(Pageable.class));
+        captor.getValue().toPredicate(root, criteriaQuery, criteriaBuilder);
+    }
+
+    private void verifyEqual(String field, Object value) {
+        verify(criteriaBuilder).equal(paths.get(field), value);
+    }
+
+// ---- list ----
+    @Test
+    void listReturnsAPageNewestFirst() {
+        repositoryReturnsOneReport();
+
+        PageResponse<ListingReportResponse> page = service.getReports(0, 20, null, null, null, null, null);
+
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).id()).isEqualTo(REPORT_ID);
+        assertThat(page.page()).isEqualTo(0);
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.totalElements()).isEqualTo(1L);
+        assertThat(page.totalPages()).isEqualTo(1);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(listingReportRepository)
+                .findAll(ArgumentMatchers.<Specification<ListingReportEntity>>any(), captor.capture());
+        assertThat(captor.getValue().getSort().getOrderFor("createdAt").getDirection())
+                .isEqualTo(Sort.Direction.DESC);
+        assertThat(captor.getValue().getSort().getOrderFor("id")).isNotNull();
+    }
+
+    @Test
+    void listWithNoFiltersAddsNoConditions() {
+        prepareCriteria();
+        repositoryReturnsOneReport();
+
+        service.getReports(0, 20, null, null, null, null, null);
+
+        applyCapturedSpecification();
+        verify(criteriaBuilder, never()).equal(any(Expression.class), any(Object.class));
+    }
+
+    @Test
+    void listAppliesEveryFilter() {
+        prepareCriteria();
+        repositoryReturnsOneReport();
+
+        service.getReports(0, 20, 1L, 2L, PROPERTY_ID, UNIT_ID, REPORTER_ID);
+
+        applyCapturedSpecification();
+        verifyEqual("reportStatusId", 1L);
+        verifyEqual("reasonId", 2L);
+        verifyEqual("propertyId", PROPERTY_ID);
+        verifyEqual("rentalUnitId", UNIT_ID);
+        verifyEqual("reporterId", REPORTER_ID);
+    }
+
+    @Test
+    void listAppliesOnlyTheFiltersThatWereGiven() {
+        prepareCriteria();
+        repositoryReturnsOneReport();
+
+        service.getReports(0, 20, null, 2L, null, null, null);
+
+        applyCapturedSpecification();
+        verifyEqual("reasonId", 2L);
+        verify(criteriaBuilder, times(1)).equal(any(Expression.class), any(Object.class));
+    }
+
+    @Test
+    void listRejectsANegativePage() {
+        assertThatThrownBy(() -> service.getReports(-1, 20, null, null, null, null, null))
+                .isInstanceOf(InvalidReportPageRequestException.class);
+        verify(listingReportRepository, never())
+                .findAll(ArgumentMatchers.<Specification<ListingReportEntity>>any(), any(Pageable.class));
+    }
+
+    @Test
+    void listRejectsASizeOfZero() {
+        assertThatThrownBy(() -> service.getReports(0, 0, null, null, null, null, null))
+                .isInstanceOf(InvalidReportPageRequestException.class);
+    }
+
+    @Test
+    void listRejectsASizeAboveTheMaximum() {
+        assertThatThrownBy(() -> service.getReports(0, 101, null, null, null, null, null))
+                .isInstanceOf(InvalidReportPageRequestException.class);
     }
 }
