@@ -4,6 +4,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +34,8 @@ import propertyrental.platform.moderation.domain.ReportRentalUnitNotFoundExcepti
 import propertyrental.platform.moderation.domain.ReportReporterInactiveException;
 import propertyrental.platform.moderation.domain.ReportReporterNotFoundException;
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
+import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 @WebMvcTest(ListingReportController.class)
 class ListingReportControllerTest {
@@ -232,6 +237,74 @@ class ListingReportControllerTest {
     @Test
     void getByIdReturns400WhenTheIdIsNotAUuid() throws Exception {
         mockMvc.perform(get(URL + "/abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    // ---- list ----
+    @Test
+    void listReturns200WithAPageUsingTheDefaults() throws Exception {
+        when(listingReportService.getReports(0, 20, null, null, null, null, null))
+                .thenReturn(new PageResponse<>(List.of(response()), 0, 20, 1L, 1));
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(REPORT_ID.toString()))
+                .andExpect(jsonPath("$.content[0].description").value("Looks like a scam"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void listPassesEveryParameterToTheService() throws Exception {
+        when(listingReportService.getReports(1, 5, 1L, 2L, PROPERTY_ID, UNIT_ID, REPORTER_ID))
+                .thenReturn(new PageResponse<>(List.of(), 1, 5, 0L, 0));
+
+        mockMvc.perform(get(URL)
+                        .param("page", "1")
+                        .param("size", "5")
+                        .param("reportStatusId", "1")
+                        .param("reasonId", "2")
+                        .param("propertyId", PROPERTY_ID.toString())
+                        .param("rentalUnitId", UNIT_ID.toString())
+                        .param("reporterId", REPORTER_ID.toString()))
+                .andExpect(status().isOk());
+
+        verify(listingReportService).getReports(1, 5, 1L, 2L, PROPERTY_ID, UNIT_ID, REPORTER_ID);
+    }
+
+    @Test
+    void listReturns400WhenThePagingIsInvalid() throws Exception {
+        when(listingReportService.getReports(0, 101, null, null, null, null, null))
+                .thenThrow(new InvalidReportPageRequestException("size must be between 1 and 100"));
+
+        mockMvc.perform(get(URL).param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid paging parameters"));
+    }
+
+    @Test
+    void listReturns400WhenAFilterIdIsNotANumber() throws Exception {
+        mockMvc.perform(get(URL).param("reasonId", "abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void listReturns400WhenAUuidFilterIsNotAUuid() throws Exception {
+        mockMvc.perform(get(URL).param("propertyId", "abc"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void listReturns400WhenThePageIsNotANumber() throws Exception {
+        mockMvc.perform(get(URL).param("page", "abc"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(listingReportService);

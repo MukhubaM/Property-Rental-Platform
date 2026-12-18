@@ -1,11 +1,20 @@
 package propertyrental.platform.moderation.application.service;
 
+import jakarta.persistence.criteria.Predicate;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import propertyrental.platform.identity.infrastructure.persistence.entity.UserEntity;
 import propertyrental.platform.identity.infrastructure.persistence.repository.UserRepository;
@@ -26,6 +35,8 @@ import propertyrental.platform.moderation.infrastructure.persistence.repository.
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportReasonRepository;
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportStatusRepository;
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
+import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
+import propertyrental.platform.shared.PageResponse;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +44,7 @@ public class ListingReportService {
 
     // The seeded status every new report starts with (Change it if the seed file uses another code)
     private static final String INITIAL_STATUS_CODE = "OPEN";
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final ListingReportRepository listingReportRepository;
     private final UserRepository userRepository;
@@ -92,5 +104,51 @@ public class ListingReportService {
         return listingReportRepository.findById(id)
                 .map(listingReportMapper::toResponse)
                 .orElseThrow(() -> new ListingReportNotFoundException(id));
+    }
+
+    // A page of reports, newest first (Every filter is optional and filters combine with AND)
+    @Transactional
+    public PageResponse<ListingReportResponse> getReports(int page, int size, Long reportStatusId, Long reasonId,
+                                                          UUID propertyId, UUID rentalUnitId, UUID reporterId) {
+        if (page < 0) {
+            throw new InvalidReportPageRequestException("page must be zero or more");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidReportPageRequestException("size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+
+        // Newest first (with the id as a tie-breaker so paging is stable)
+        Pageable pageable = PageRequest.of(page, size,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
+
+        Page<ListingReportEntity> result = listingReportRepository.findAll(
+                hasFilters(reportStatusId, reasonId, propertyId, rentalUnitId, reporterId), pageable);
+
+        return PageResponse.from(result.map(listingReportMapper::toResponse));
+    }
+
+    // Only the filters that were given become predicates
+    private Specification<ListingReportEntity> hasFilters(Long reportStatusId, Long reasonId, UUID propertyId,
+                                                          UUID rentalUnitId, UUID reporterId) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (reportStatusId != null) {
+                predicates.add(cb.equal(root.get("reportStatusId"), reportStatusId));
+            }
+            if (reasonId != null) {
+                predicates.add(cb.equal(root.get("reasonId"), reasonId));
+            }
+            if (propertyId != null) {
+                predicates.add(cb.equal(root.get("propertyId"), propertyId));
+            }
+            if (rentalUnitId != null) {
+                predicates.add(cb.equal(root.get("rentalUnitId"), rentalUnitId));
+            }
+            if (reporterId != null) {
+                predicates.add(cb.equal(root.get("reporterId"), reporterId));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
     }
 }
