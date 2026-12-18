@@ -16,11 +16,6 @@ import propertyrental.platform.moderation.domain.ReportReasonNotFoundException;
 import propertyrental.platform.moderation.domain.ReportStatusNotFoundException;
 import propertyrental.platform.moderation.domain.ReportStatusAlreadyExistsException;
 import propertyrental.platform.moderation.domain.ReportStatusInUseException;
-import propertyrental.platform.moderation.domain.InvalidReportTargetException;
-import propertyrental.platform.moderation.domain.ReportPropertyNotFoundException;
-import propertyrental.platform.moderation.domain.ReportRentalUnitNotFoundException;
-import propertyrental.platform.moderation.domain.ReportReporterInactiveException;
-import propertyrental.platform.moderation.domain.ReportReporterNotFoundException;
 
 @RestControllerAdvice(basePackageClasses = ModerationExceptionHandler.class)
 public class ModerationExceptionHandler {
@@ -56,7 +51,7 @@ public class ModerationExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.CONFLICT, "A record with the same unique value already exists");
+                HttpStatus.CONFLICT, "A record with this code or name already exists");
         problem.setTitle("Duplicate record");
 
         return problem;
@@ -100,51 +95,6 @@ public class ModerationExceptionHandler {
     public ProblemDetail handleReportStatusInUse(ReportStatusInUseException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Report status in use");
-
-        return problem;
-    }
-
-    // 400 (both or neither of propertyId and rentalUnitId were given)
-    @ExceptionHandler(InvalidReportTargetException.class)
-    public ProblemDetail handleInvalidReportTarget(InvalidReportTargetException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle("Invalid report target");
-
-        return problem;
-    }
-
-    // 404 (the reporter in the body doesn't exist)
-    @ExceptionHandler(ReportReporterNotFoundException.class)
-    public ProblemDetail handleReportReporterNotFound(ReportReporterNotFoundException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle("Reporter not found");
-
-        return problem;
-    }
-
-    // 400 (the reporter's account is deactivated)
-    @ExceptionHandler(ReportReporterInactiveException.class)
-    public ProblemDetail handleReportReporterInactive(ReportReporterInactiveException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle("Reporter is not active");
-
-        return problem;
-    }
-
-    // 404 (the reported property doesn't exist)
-    @ExceptionHandler(ReportPropertyNotFoundException.class)
-    public ProblemDetail handleReportPropertyNotFound(ReportPropertyNotFoundException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle("Property not found");
-
-        return problem;
-    }
-
-    // 404 (the reported rental unit doesn't exist)
-    @ExceptionHandler(ReportRentalUnitNotFoundException.class)
-    public ProblemDetail handleReportRentalUnitNotFound(ReportRentalUnitNotFoundException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle("Rental unit not found");
 
         return problem;
     }
