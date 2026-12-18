@@ -36,6 +36,7 @@ import propertyrental.platform.moderation.infrastructure.persistence.entity.Repo
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ListingReportRepository;
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportReasonRepository;
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportStatusRepository;
+import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 
 class ListingReportServiceTest {
 
@@ -223,5 +224,33 @@ class ListingReportServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(INITIAL_STATUS_CODE);
         verify(listingReportRepository, never()).save(any());
+    }
+
+    // ---- get by id ----
+    @Test
+    void getByIdReturnsTheReport() {
+        ListingReportEntity entity = new ListingReportEntity();
+        entity.setId(REPORT_ID);
+        entity.setReporterId(REPORTER_ID);
+        entity.setPropertyId(PROPERTY_ID);
+        entity.setReasonId(REASON_ID);
+        entity.setReportStatusId(OPEN_STATUS_ID);
+        entity.setDescription("Looks like a scam");
+        entity.setCreatedAt(NOW);
+        entity.setUpdatedAt(NOW);
+        when(listingReportRepository.findById(REPORT_ID)).thenReturn(Optional.of(entity));
+
+        assertThat(service.getReportById(REPORT_ID)).isEqualTo(new ListingReportResponse(
+                REPORT_ID, REPORTER_ID, PROPERTY_ID, null, REASON_ID, OPEN_STATUS_ID,
+                "Looks like a scam", NOW, NOW));
+    }
+
+    @Test
+    void getByIdThrowsWhenNotFound() {
+        when(listingReportRepository.findById(REPORT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getReportById(REPORT_ID))
+                .isInstanceOf(ListingReportNotFoundException.class)
+                .hasMessageContaining(REPORT_ID.toString());
     }
 }

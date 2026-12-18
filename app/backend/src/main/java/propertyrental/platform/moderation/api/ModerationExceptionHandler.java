@@ -21,7 +21,7 @@ import propertyrental.platform.moderation.domain.ReportPropertyNotFoundException
 import propertyrental.platform.moderation.domain.ReportRentalUnitNotFoundException;
 import propertyrental.platform.moderation.domain.ReportReporterInactiveException;
 import propertyrental.platform.moderation.domain.ReportReporterNotFoundException;
-
+import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 @RestControllerAdvice(basePackageClasses = ModerationExceptionHandler.class)
 public class ModerationExceptionHandler {
 
@@ -145,6 +145,15 @@ public class ModerationExceptionHandler {
     public ProblemDetail handleReportRentalUnitNotFound(ReportRentalUnitNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Rental unit not found");
+
+        return problem;
+    }
+
+    // 404 (the requested listing report id doesn't exist)
+    @ExceptionHandler(ListingReportNotFoundException.class)
+    public ProblemDetail handleListingReportNotFound(ListingReportNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Listing report not found");
 
         return problem;
     }

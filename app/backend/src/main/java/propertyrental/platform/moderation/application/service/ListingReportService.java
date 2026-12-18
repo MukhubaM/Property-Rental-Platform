@@ -1,5 +1,7 @@
 package propertyrental.platform.moderation.application.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
@@ -23,6 +25,7 @@ import propertyrental.platform.moderation.infrastructure.persistence.entity.Repo
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ListingReportRepository;
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportReasonRepository;
 import propertyrental.platform.moderation.infrastructure.persistence.repository.ReportStatusRepository;
+import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 
 @Service
 @RequiredArgsConstructor
@@ -80,5 +83,14 @@ public class ListingReportService {
                 listingReportMapper.toEntity(request, statusId, request.description().trim()));
 
         return listingReportMapper.toResponse(saved);
+    }
+
+    // This method returns the report or fail with 404 if the id doesn't exist
+    @Transactional
+    public ListingReportResponse getReportById(UUID id) {
+
+        return listingReportRepository.findById(id)
+                .map(listingReportMapper::toResponse)
+                .orElseThrow(() -> new ListingReportNotFoundException(id));
     }
 }
