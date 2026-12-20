@@ -37,6 +37,8 @@ import propertyrental.platform.moderation.infrastructure.persistence.repository.
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.moderation.api.dto.request.ChangeReportStatusRequest;
+import propertyrental.platform.moderation.domain.ReportStatusNotFoundException;
 
 @Service
 @RequiredArgsConstructor
@@ -150,5 +152,23 @@ public class ListingReportService {
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    @Transactional
+    public ListingReportResponse changeStatus(UUID id, ChangeReportStatusRequest request) {
+
+        // 404 if the report doesn't exist
+        ListingReportEntity report = listingReportRepository.findById(id)
+                .orElseThrow(() -> new ListingReportNotFoundException(id));
+
+        // 404 if the status doesn't exist
+        if (!reportStatusRepository.existsById(request.reportStatusId())) {
+            throw new ReportStatusNotFoundException(request.reportStatusId());
+        }
+
+        // Setting the current value again is fine (idempotent)
+        report.setReportStatusId(request.reportStatusId());
+
+        return listingReportMapper.toResponse(listingReportRepository.save(report));
     }
 }

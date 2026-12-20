@@ -1,6 +1,7 @@
 package propertyrental.platform.moderation.api;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import static org.mockito.Mockito.when;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -36,6 +38,9 @@ import propertyrental.platform.moderation.domain.ReportReporterNotFoundException
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.moderation.api.dto.request.ChangeReportStatusRequest;
+import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
+import propertyrental.platform.moderation.domain.ReportStatusNotFoundException;
 
 @WebMvcTest(ListingReportController.class)
 class ListingReportControllerTest {
@@ -308,5 +313,77 @@ class ListingReportControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(listingReportService);
+    }
+
+    // ---- change status ----
+    private static final String STATUS_URL = URL + "/" + REPORT_ID + "/status";
+
+    @Test
+    void changeStatusReturns200WithTheUpdatedReport() throws Exception {
+        when(listingReportService.changeStatus(eq(REPORT_ID), any(ChangeReportStatusRequest.class)))
+                .thenReturn(new ListingReportResponse(REPORT_ID, REPORTER_ID, PROPERTY_ID, null, 2L, 3L,
+                        "Looks like a scam", Instant.parse("2026-11-27T08:00:00Z"), Instant.parse("2026-11-27T09:00:00Z")));
+
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reportStatusId\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(REPORT_ID.toString()))
+                .andExpect(jsonPath("$.reportStatusId").value(3));
+    }
+
+    @Test
+    void changeStatusReturns400WhenTheStatusIdIsMissing() throws Exception {
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.reportStatusId").exists());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void changeStatusReturns400WhenTheStatusIdIsNotANumber() throws Exception {
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reportStatusId\":\"abc\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void changeStatusReturns400WhenTheReportIdIsNotAUuid() throws Exception {
+        mockMvc.perform(patch(URL + "/abc/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reportStatusId\":3}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(listingReportService);
+    }
+
+    @Test
+    void changeStatusReturns404WhenTheReportDoesNotExist() throws Exception {
+        when(listingReportService.changeStatus(eq(REPORT_ID), any(ChangeReportStatusRequest.class)))
+                .thenThrow(new ListingReportNotFoundException(REPORT_ID));
+
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reportStatusId\":3}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Listing report not found"));
+    }
+
+    @Test
+    void changeStatusReturns404WhenTheStatusDoesNotExist() throws Exception {
+        when(listingReportService.changeStatus(eq(REPORT_ID), any(ChangeReportStatusRequest.class)))
+                .thenThrow(new ReportStatusNotFoundException(99999L));
+
+        mockMvc.perform(patch(STATUS_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reportStatusId\":99999}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Report status not found"));
     }
 }
