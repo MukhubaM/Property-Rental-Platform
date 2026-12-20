@@ -52,6 +52,9 @@ import propertyrental.platform.moderation.infrastructure.persistence.repository.
 import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
 import propertyrental.platform.moderation.domain.InvalidReportPageRequestException;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.moderation.api.dto.request.ChangeReportStatusRequest;
+import propertyrental.platform.moderation.domain.ListingReportNotFoundException;
+import propertyrental.platform.moderation.domain.ReportStatusNotFoundException;
 
 class ListingReportServiceTest {
 
@@ -307,7 +310,6 @@ class ListingReportServiceTest {
     }
 
     // This runs the specification that the service passed to the repository against the stand-in criteria objects
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private void applyCapturedSpecification() {
         ArgumentCaptor<Specification> captor = ArgumentCaptor.forClass(Specification.class);
         verify(listingReportRepository).findAll(captor.capture(), any(Pageable.class));
@@ -396,5 +398,71 @@ class ListingReportServiceTest {
     void listRejectsASizeAboveTheMaximum() {
         assertThatThrownBy(() -> service.getReports(0, 101, null, null, null, null, null))
                 .isInstanceOf(InvalidReportPageRequestException.class);
+    }
+
+    // ---- change status ----
+    private ListingReportEntity storedReport() {
+        ListingReportEntity entity = new ListingReportEntity();
+        entity.setId(REPORT_ID);
+        entity.setReporterId(REPORTER_ID);
+        entity.setPropertyId(PROPERTY_ID);
+        entity.setReasonId(REASON_ID);
+        entity.setReportStatusId(OPEN_STATUS_ID);
+        entity.setDescription("Looks like a scam");
+        entity.setCreatedAt(NOW);
+        entity.setUpdatedAt(NOW);
+
+        return entity;
+    }
+
+    @Test
+    void changeStatusSavesTheNewStatus() {
+        ListingReportEntity entity = storedReport();
+        when(listingReportRepository.findById(REPORT_ID)).thenReturn(Optional.of(entity));
+        when(reportStatusRepository.existsById(2L)).thenReturn(true);
+        when(listingReportRepository.save(entity)).thenReturn(entity);
+
+        ListingReportResponse response = service.changeStatus(REPORT_ID, new ChangeReportStatusRequest(2L));
+
+        assertThat(response.reportStatusId()).isEqualTo(2L);
+        assertThat(response.id()).isEqualTo(REPORT_ID);
+        assertThat(response.reporterId()).isEqualTo(REPORTER_ID);
+        assertThat(response.propertyId()).isEqualTo(PROPERTY_ID);
+        assertThat(response.description()).isEqualTo("Looks like a scam");
+        verify(listingReportRepository).save(entity);
+    }
+
+    @Test
+    void changeStatusToTheCurrentStatusStillSucceeds() {
+        ListingReportEntity entity = storedReport();
+        when(listingReportRepository.findById(REPORT_ID)).thenReturn(Optional.of(entity));
+        when(reportStatusRepository.existsById(OPEN_STATUS_ID)).thenReturn(true);
+        when(listingReportRepository.save(entity)).thenReturn(entity);
+
+        ListingReportResponse response = service.changeStatus(REPORT_ID, new ChangeReportStatusRequest(OPEN_STATUS_ID));
+
+        assertThat(response.reportStatusId()).isEqualTo(OPEN_STATUS_ID);
+    }
+
+    @Test
+    void changeStatusThrowsWhenTheReportDoesNotExist() {
+        when(listingReportRepository.findById(REPORT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.changeStatus(REPORT_ID, new ChangeReportStatusRequest(2L)))
+                .isInstanceOf(ListingReportNotFoundException.class)
+                .hasMessageContaining(REPORT_ID.toString());
+        verifyNoInteractions(reportStatusRepository);
+        verify(listingReportRepository, never()).save(any());
+    }
+
+    @Test
+    void changeStatusThrowsWhenTheStatusDoesNotExist() {
+        when(listingReportRepository.findById(REPORT_ID)).thenReturn(Optional.of(storedReport()));
+        when(reportStatusRepository.existsById(99999L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.changeStatus(REPORT_ID, new ChangeReportStatusRequest(99999L)))
+                .isInstanceOf(ReportStatusNotFoundException.class)
+                .hasMessageContaining("99999");
+        verify(listingReportRepository, never()).save(any());
     }
 }

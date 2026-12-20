@@ -15,11 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PatchMapping;
 
 import propertyrental.platform.moderation.api.dto.request.CreateListingReportRequest;
 import propertyrental.platform.moderation.api.dto.response.ListingReportResponse;
 import propertyrental.platform.moderation.application.service.ListingReportService;
 import propertyrental.platform.shared.PageResponse;
+import propertyrental.platform.moderation.api.dto.request.ChangeReportStatusRequest;
 
 @RestController
 @RequestMapping("/api/v1/listing-reports")
@@ -53,5 +55,14 @@ public class ListingReportController {
 
         return listingReportService.getReports(page, size, reportStatusId, reasonId,
                 propertyId, rentalUnitId, reporterId);
+    }
+
+    @PatchMapping("/{id}/status")
+    public ListingReportResponse changeReportStatus(@PathVariable("id")
+                                                    UUID id,
+                                                    @Valid @RequestBody
+                                                    ChangeReportStatusRequest request) {
+
+        return listingReportService.changeStatus(id, request);
     }
 }
